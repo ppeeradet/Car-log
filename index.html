@@ -12,7 +12,9 @@
 <title>Car Log</title>
 <style>
 :root{--bg:#f3f4f6;--card:#fff;--ink:#111827;--mute:#6b7280;--line:#e5e7eb;--acc:#1d4ed8;--on:#fff;--bad:#b91c1c;--badbg:#fee2e2;--warn:#92400e;--warnbg:#fef3c7;--good:#166534;--goodbg:#dcfce7}
-@media (prefers-color-scheme:dark){:root{--bg:#0b0f17;--card:#151b26;--ink:#f3f4f6;--mute:#9ca3af;--line:#293142;--acc:#60a5fa;--on:#0b0f17;--bad:#fca5a5;--badbg:#450a0a;--warn:#fcd34d;--warnbg:#422006;--good:#86efac;--goodbg:#052e16}}
+:root{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1b2232;--card:#262f43;--ink:#f3f4f6;--mute:#b4bccb;--line:#3b465e;--acc:#7cb7fc;--on:#101626;--bad:#fca5a5;--badbg:#5b1a1a;--warn:#fcd34d;--warnbg:#553010;--good:#86efac;--goodbg:#10401f}
+@media (prefers-color-scheme:dark){:root[data-theme=auto]{color-scheme:dark;--bg:#1b2232;--card:#262f43;--ink:#f3f4f6;--mute:#b4bccb;--line:#3b465e;--acc:#7cb7fc;--on:#101626;--bad:#fca5a5;--badbg:#5b1a1a;--warn:#fcd34d;--warnbg:#553010;--good:#86efac;--goodbg:#10401f}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"Sarabun",system-ui,sans-serif;padding:env(safe-area-inset-top) 0 calc(80px + env(safe-area-inset-bottom))}
 main,header{max-width:520px;margin:0 auto;padding:10px 14px}

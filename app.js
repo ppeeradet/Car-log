@@ -8,6 +8,9 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
+const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
+const theme = () => store.get('theme') || 'light';
+document.documentElement.dataset.theme = theme();
 const FUELS = {
   'เบนซิน': ['Gasohol95', 'Gasohol91', 'E20', 'E85', 'เบนซิน95', 'Gasohol95 พรีเมียม'],
   'ดีเซล': ['Diesel B7', 'Diesel B20', 'Diesel พรีเมียม']
@@ -383,6 +386,7 @@ function viewSettings() {
   <input id="ftypeOther" hidden placeholder="พิมพ์ชนิดน้ำมัน" maxlength="40" style="margin-top:6px">
   <details><summary>ตารางรอบบำรุง (แก้ตอนนี้หรือทีหลังก็ได้)</summary><div class="hint">ค่าเริ่มต้นเป็นค่าเสนอ ควรเทียบกับคู่มือรถ</div><div id="ed"></div></details>
   <button class="primary">เพิ่มรถ</button></form>
+  <div class="card"><h2>ธีมสี</h2><div class="seg" id="theme">${THEMES.map(([k, n]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${n}</button>`).join('')}</div></div>
   <div class="card"><h2>การเชื่อมต่อ</h2><button id="reload">โหลดข้อมูลใหม่</button> <button id="out">ออกจากเครื่องนี้</button></div>`;
   const engineChanged = () => { $('#ftype').innerHTML = options([...FUELS[$('#engine').value], OTHER]); $('#ftypeOther').hidden = true; editor($('#ed'), template($('#engine').value)); };
   engineChanged();
@@ -394,6 +398,11 @@ function viewSettings() {
     const fuelType = $('#ftype').value === OTHER ? $('#ftypeOther').value.trim() : $('#ftype').value;
     if (!name || !shortName || !fuelType) return toast('ใส่ชื่อรถ ชื่อย่อ และชนิดน้ำมัน');
     submit($('#f'), 'addVehicle', { name, shortName, engine: $('#engine').value, fuelType, schedule: readItems($('#ed')) }, res => { S.car = res.added; store.set('car', S.car); S.tab = 'fuel'; render(); toast('เพิ่มรถแล้ว'); });
+  };
+  $('#theme').onclick = e => {
+    const k = e.target.dataset.themePick; if (!k) return;
+    store.set('theme', k); document.documentElement.dataset.theme = k;
+    [...$('#theme').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.themePick === k));
   };
   $('#reload').onclick = () => refresh(true);
   $('#out').onclick = () => { try { ['cfg', 'data', 'car'].forEach(k => localStorage.removeItem('carlog.' + k)); } catch {} S.cfg = S.data = null; S.tab = 'fuel'; render(); };
