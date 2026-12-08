@@ -279,8 +279,8 @@ function viewTable() {
   const hist = [...v.maint].reverse();
   $('#view').innerHTML = `${policyCard(v)}<div class="card"><h2>รอบบำรุงรักษา · เลขไมล์ล่าสุด ${nf(Math.max(0, ...v.fuel.map(r => r.odo), ...v.maint.map(x => x.odo || 0)))}</h2>
   <div class="badges">${['over', 'soon', 'ok', 'none'].map(k => `<span class="tag ${k}">${STATUS[k]} ${count(k)}</span>`).join('')}</div>
-  <table><tr><th>รายการ / ทุก</th><th>ทำล่าสุด</th><th>เหลือ</th></tr>
-  ${due.map(x => `<tr class="${x.status}"><td class="wrap">${esc(x.cat)}<br><small>${every(x.every) || '–'}</small></td><td>${x.lastDate ? th(x.lastDate) : '–'}<br><small>${x.lastKm ? nf(x.lastKm) : ''}</small></td><td>${left(x)}</td></tr>`).join('')}</table>
+  <table><tr><th>รายการ / รอบ</th><th>ทำล่าสุด</th><th>เหลือ</th></tr>
+  ${due.map(x => `<tr class="${x.status}"><td class="wrap">${esc(x.cat)}<br><small>${every(x.every) ? 'ทุก ' + every(x.every) : '–'}</small></td><td>${x.lastDate ? th(x.lastDate) : '–'}<br><small>${x.lastKm ? nf(x.lastKm) : ''}</small></td><td>${left(x)}</td></tr>`).join('')}</table>
   <button type="button" id="edit" style="width:100%;margin-top:10px">✏️ แก้รอบ / เพิ่มรายการอื่นๆ</button></div>
   <div class="card"><h2>ประวัติซ่อมบำรุง</h2><input id="q" type="search" placeholder="ค้นหา เช่น แบตเตอรี่ ยาง ชื่อร้าน"><div class="hint" id="total"></div><div id="logs"></div></div>`;
   $('#edit').onclick = () => { S.edit = true; render(); scrollTo(0, 0); };

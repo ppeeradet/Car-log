@@ -1,1 +1,1 @@
-{"name":"บันทึกรถ","short_name":"บันทึกรถ","start_url":".","display":"standalone","background_color":"#f3f4f6","theme_color":"#1d4ed8","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png"}]}
+{"name":"Car Log","short_name":"Car Log","start_url":".","display":"standalone","background_color":"#f3f4f6","theme_color":"#1d4ed8","icons":[{"src":"car-180.png","sizes":"180x180","type":"image/png"},{"src":"car-512.png","sizes":"512x512","type":"image/png"}]}
