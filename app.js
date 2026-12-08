@@ -242,6 +242,17 @@ const readItems = box => [...box.querySelectorAll('.rows .item')].map(r => {
   return { cat: r.querySelector('.c').value.trim(), km: n('.k'), months: n('.m') };
 }).filter(x => x.cat);
 
+function policyCard(v) {
+  const t = today(), pol = S.data.policies.filter(p => p.car === v.key).sort((a, b) => (a.end || '9').localeCompare(b.end || '9'));
+  if (!pol.length) return '';
+  return `<div class="card"><h2>ภาษีและประกัน</h2><table><tr><th>รายการ</th><th>ครบกำหนด</th><th>เหลือ</th></tr>
+  ${pol.map(p => {
+    const left = p.end ? Calc.days(t, p.end) : null;
+    const st = left === null ? '' : left <= 0 ? 'over' : left <= S.data.warnDays ? 'soon' : 'ok';
+    return `<tr class="${st}"><td class="wrap">${esc(p.cover)}<br><small>${esc(p.company)}${p.thb ? ' · ' + nf(p.thb) + ' บาท' : ''}</small></td><td>${p.end ? th(p.end) : '–'}</td><td class="${st === 'ok' ? 'good' : ''}">${left === null ? '–' : left <= 0 ? `เลย ${nf(-left)} วัน` : `${nf(left)} วัน`}</td></tr>`;
+  }).join('')}</table><div class="hint">ต่ออายุแล้ว บันทึกวันใหม่ได้ที่หน้า 🔧 บันทึกซ่อม</div></div>`;
+}
+
 function viewTable() {
   const v = car();
   if (S.edit) {
@@ -266,7 +277,7 @@ function viewTable() {
   };
   const count = k => due.filter(x => x.status === k).length;
   const hist = [...v.maint].reverse();
-  $('#view').innerHTML = `<div class="card"><h2>รอบบำรุงรักษา · เลขไมล์ล่าสุด ${nf(Math.max(0, ...v.fuel.map(r => r.odo), ...v.maint.map(x => x.odo || 0)))}</h2>
+  $('#view').innerHTML = `${policyCard(v)}<div class="card"><h2>รอบบำรุงรักษา · เลขไมล์ล่าสุด ${nf(Math.max(0, ...v.fuel.map(r => r.odo), ...v.maint.map(x => x.odo || 0)))}</h2>
   <div class="badges">${['over', 'soon', 'ok', 'none'].map(k => `<span class="tag ${k}">${STATUS[k]} ${count(k)}</span>`).join('')}</div>
   <table><tr><th>รายการ / ทุก</th><th>ทำล่าสุด</th><th>เหลือ</th></tr>
   ${due.map(x => `<tr class="${x.status}"><td class="wrap">${esc(x.cat)}<br><small>${every(x.every) || '–'}</small></td><td>${x.lastDate ? th(x.lastDate) : '–'}<br><small>${x.lastKm ? nf(x.lastKm) : ''}</small></td><td>${left(x)}</td></tr>`).join('')}</table>
@@ -285,7 +296,7 @@ function viewTable() {
 function viewSum() {
   const v = car(), s = Calc.summary(v, S.data.policies, today(), S.data.compareStart);
   if (!s) { $('#view').innerHTML = '<div class="card">ยังไม่มีข้อมูลเติมน้ำมันของรถคันนี้</div>'; return; }
-  const al = alerts(v), pol = S.data.policies.filter(p => p.car === v.key);
+  const al = alerts(v);
   const cost = [['น้ำมัน', 'fuel'], ['ซ่อมบำรุง', 'maint'], ['ประกันและภาษี', 'fixed'], ['รวม', 'total']];
   const years = s.years.filter(y => y.y >= s.all.start.slice(0, 4));
   const spend12 = s.months.reduce((a, m) => a + m.fuel + m.maint, 0);
@@ -307,7 +318,7 @@ function viewSum() {
   ${s.months.map(m => `<tr><td>${m.key.split('-').reverse().join('/')}</td><td>${nf(m.fuel)}</td><td>${nf(m.maint)}</td></tr>`).join('')}</table>
   <div class="hint">รวม 12 เดือน ${nf(spend12)} บาท (ไม่รวมประกันและภาษี ${nf(s.annual)} บาท/ปี)</div></div>
   <div class="card"><h2>กำหนดที่ต้องดูแล</h2>${al.length ? list(al) : '<div class="alert ok">ยังไม่มีรายการใกล้ครบ</div>'}</div>
-  ${pol.length ? `<div class="card"><h2>ประกันและภาษี</h2><ul>${pol.map(p => `<li><span>${esc(p.cover)}<br><small>${esc(p.company)}</small></span><span>${nf(p.thb)} บาท<br><small>ถึง ${th(p.end)}</small></span></li>`).join('')}</ul></div>` : ''}`;
+  ${policyCard(v)}`;
 }
 
 function viewSettings() {
