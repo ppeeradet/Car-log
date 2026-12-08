@@ -78,7 +78,13 @@ const Calc = (() => {
       return { km, kml: t.kml, thb, maint: mt, perKm: t.perKm !== null && km ? t.perKm + mt / km : null,
         odd: t.kml !== null && (t.kml > med * 1.3 || t.kml < med * 0.65) };
     };
-    const years = [...new Set(f.map(r => r.d.slice(0, 4)))].sort().reverse().map(y => ({ y, ...period(y) }));
+    // ปีเรียงต่อกันไม่ข้าม ปีที่ไม่ได้จดน้ำมันแสดงเป็นช่องว่าง
+    const used = [...f.map(r => r.d), ...m.filter(x => x.d).map(x => x.d)].map(d => +d.slice(0, 4));
+    const years = [];
+    for (let n = Math.max(...used); n >= Math.min(...used); n--) {
+      const y = String(n), p = period(y);
+      years.push(f.some(r => r.d.startsWith(y)) ? { y, ...p } : { y, ...p, km: null, thb: null, maint: p.maint || null });
+    }
 
     const months = [];
     for (let i = 0; i < 12; i++) {
