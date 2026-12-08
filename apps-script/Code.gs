@@ -197,6 +197,10 @@ function renew_(req) {
   if (!cover) throw new Error('ยังไม่ได้เลือกประเภท');
   var values = [c.key, cover, text_(req.company), num_(req.thb, 'ยอดเงิน', 0), date_(req.start), date_(req.end)];
   var hit = b.rows.filter(function (p) { return p.v[0] === c.key && p.v[1] === cover; })[0];
+  // เก็บงวดเดิมลงประวัติก่อนเขียนทับ แล้วเก็บงวดใหม่
+  var hs = historyTab_();
+  if (hit && hit.v[4] !== '' && historyRow_(hs, hit.v) === 0) saveHistory_(hs, hit.v);
+  saveHistory_(hs, values);
   var row;
   if (hit) row = hit.row;
   else {
@@ -411,6 +415,8 @@ function deleteVehicle_(req) {
   var ds = sheet_(DUE_TAB), block = dueBlocks_()[c.name];
   if (block) ds.getRange(block.head - 2, 1).setValue(c.name + mark);
   policyBlock_().rows.forEach(function (p) { if (p.v[0] === c.key) ds.getRange(p.row, 1).setValue(c.key + mark); });
+  var hs = ss_().getSheetByName(HISTORY_TAB);
+  if (hs) for (var r = 2; r <= hs.getLastRow(); r++) if (hs.getRange(r, 1).getValue() === c.key) hs.getRange(r, 1).setValue(c.key + mark);
   var cs = sheet_(CARS_TAB);
   cs.deleteRow(findRow_(cs, 2, function (r) { return String(r[1]) === c.key; }));
   [c.fuelTab, c.maintTab].forEach(function (name) {
@@ -419,4 +425,30 @@ function deleteVehicle_(req) {
     t.hideSheet();
   });
   return { removed: c.key };
+}
+
+/** ประวัติประกัน พ.ร.บ. ภาษี: หนึ่งงวด (รถ + ความคุ้มครอง + วันเริ่ม + วันสิ้นสุด) ต่อหนึ่งแถว */
+var HISTORY_TAB = 'ประวัติต่ออายุ';
+function historyTab_() {
+  var s = ss_().getSheetByName(HISTORY_TAB);
+  if (s) return s;
+  s = ss_().insertSheet(HISTORY_TAB);
+  s.appendRow(['รถ', 'ความคุ้มครอง', 'บริษัท', 'บาท', 'เริ่ม', 'สิ้นสุด', 'หมายเหตุ']);
+  s.setFrozenRows(1);
+  policyBlock_().rows.forEach(function (p) { if (p.v[4] !== '') saveHistory_(s, p.v); });
+  return s;
+}
+function historyRow_(s, v) {
+  var n = s.getLastRow() - 1, rows = n > 0 ? s.getRange(2, 1, n, 6).getValues() : [];
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i][0] === v[0] && rows[i][1] === v[1] && iso_(rows[i][4]) === iso_(v[4]) && iso_(rows[i][5]) === iso_(v[5])) return i + 2;
+  }
+  return 0;
+}
+/** บันทึกงวดเดิมซ้ำ = แก้ยอดของงวดนั้น ไม่เพิ่มแถว */
+function saveHistory_(s, v) {
+  var row = historyRow_(s, v) || s.getLastRow() + 1;
+  s.getRange(row, 1, 1, 6).setValues([[v[0], v[1], v[2], v[3], v[4], v[5]]]);
+  s.getRange(row, 4).setNumberFormat('#,##0');
+  s.getRange(row, 5, 1, 2).setNumberFormat('dd/mm/yyyy');
 }
