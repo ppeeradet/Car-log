@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '3';
+const VERSION = '4';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -426,7 +426,7 @@ function viewSum() {
   <div class="card"><h2>ค่าใช้รถต่อ กม. (บาท)</h2><table><tr><th></th><th>12 เดือน</th><th>ตั้งแต่ ${s.all.start.slice(0, 4)}</th></tr>
   ${cost.map(([n, k]) => `<tr><td>${k === 'total' ? '<b>รวม</b>' : n}</td><td>${nf(s.last12[k], 2)}</td><td>${nf(s.all[k], 2)}</td></tr>`).join('')}</table></div>
   ${periodCard('รายเดือน', 'เดือน', s.months.map(m => ({ ...m, key: m.key, label: periodName(m.key) })), `จ่าย 12 เดือน ${nf(spend12)} บาท (ไม่รวมประกันและภาษี ${nf(s.annual)} บาท/ปี)`)}
-  ${periodCard('รายปี', 'ปี', years.map(y => ({ ...y, key: y.y, label: y.y })), '')}
+  ${periodCard('รายปี', 'ปี', years.map(y => ({ ...y, key: y.y, label: y.y })), `บาท/กม. คิดเฉพาะน้ำมันและค่าซ่อม (ไม่รวมประกันและภาษี ${nf(s.annual)} บาท/ปี)`)}
   <div class="card"><h2>กำหนดที่ต้องดูแล</h2>${al.length ? list(al) : '<div class="alert ok">ยังไม่มีรายการใกล้ครบ</div>'}</div>
   ${policyCard(v)}`;
 }
