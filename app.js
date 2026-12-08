@@ -24,7 +24,7 @@ const uniq = a => [...new Set(a.filter(Boolean))];
 const options = (list, sel) => list.map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('');
 const every = x => [x.km ? nf(x.km) + ' กม.' : '', x.months ? x.months + ' เดือน' : ''].filter(Boolean).join(' / ');
 const phones = s => esc(s).replace(/0\d{1,2}-?\d{6,7}/g, m => `<a href="tel:${m.replace(/-/g, '')}">${m}</a>`);
-const S = { cfg: store.get('cfg'), data: store.get('data'), car: store.get('car'), mode: store.get('mode') || 'price', tab: 'fuel', busy: false, edit: false };
+const S = { cfg: store.get('cfg'), data: store.get('data'), car: store.get('car'), mode: store.get('mode') || 'price', tab: 'fuel', busy: false, edit: false, period: '', sumY: 0 };
 
 async function api(action, body = {}) {
   const res = await fetch(S.cfg.url, { method: 'POST', body: JSON.stringify({ key: S.cfg.key, action, ...body }) });
@@ -282,16 +282,24 @@ function viewTable() {
   <table><tr><th>รายการ / รอบ</th><th>ทำล่าสุด</th><th>เหลือ</th></tr>
   ${due.map(x => `<tr class="${x.status}"><td class="wrap">${esc(x.cat)}<br><small>${every(x.every) ? 'ทุก ' + every(x.every) : '–'}</small></td><td>${x.lastDate ? th(x.lastDate) : '–'}<br><small>${x.lastKm ? nf(x.lastKm) : ''}</small></td><td>${left(x)}</td></tr>`).join('')}</table>
   <button type="button" id="edit" style="width:100%;margin-top:10px">✏️ แก้รอบ / เพิ่มรายการอื่นๆ</button></div>
-  <div class="card"><h2>ประวัติซ่อมบำรุง</h2><input id="q" type="search" placeholder="ค้นหา เช่น แบตเตอรี่ ยาง ชื่อร้าน"><div class="hint" id="total"></div><div id="logs"></div></div>`;
+  <div class="card" id="history"><h2>ประวัติซ่อมบำรุง${S.period ? ' ' + periodName(S.period) : ''}</h2>${S.period ? '<div class="row"><button type="button" id="back">← กลับหน้าสรุป</button><button type="button" id="showAll">ดูทั้งหมด</button></div>' : ''}<input id="q" type="search" placeholder="ค้นหา เช่น แบตเตอรี่ ยาง ชื่อร้าน"><div class="hint" id="total"></div><div id="logs"></div></div>`;
   $('#edit').onclick = () => { S.edit = true; render(); scrollTo(0, 0); };
   const draw = () => {
     const q = $('#q').value.trim().toLowerCase();
-    const rows = hist.filter(x => !q || [x.item, x.cats, x.shop, x.note, th(x.d)].join(' ').toLowerCase().includes(q));
+    const rows = hist.filter(x => !S.period || (x.d || '').startsWith(S.period)).filter(x => !q || [x.item, x.cats, x.shop, x.note, th(x.d)].join(' ').toLowerCase().includes(q));
     $('#total').textContent = `${rows.length} รายการ · รวม ${nf(rows.reduce((a, x) => a + x.cost, 0))} บาท · แตะเพื่อดูรายละเอียด`;
-    $('#logs').innerHTML = rows.map(x => `<details class="log"><summary><span>${esc(x.item)}<br><small>${th(x.d)}${x.odo ? ' · ' + nf(x.odo) + ' กม.' : ''}</small></span><span>${x.cost ? nf(x.cost, x.cost % 1 ? 2 : 0) : '–'}</span></summary><div class="more">${[x.shop && 'ร้าน: ' + x.shop, x.cats && 'หมวด: ' + x.cats, x.note].filter(Boolean).map(phones).join('\n') || 'ไม่มีรายละเอียดเพิ่มเติม'}</div></details>`).join('') || '<div class="hint">ไม่พบรายการ</div>';
+    $('#logs').innerHTML = rows.map(x => `<details class="log"${S.period ? ' open' : ''}><summary><span>${esc(x.item)}<br><small>${th(x.d)}${x.odo ? ' · ' + nf(x.odo) + ' กม.' : ''}</small></span><span>${x.cost ? nf(x.cost, x.cost % 1 ? 2 : 0) : '–'}</span></summary><div class="more">${[x.shop && 'ร้าน: ' + x.shop, x.cats && 'หมวด: ' + x.cats, x.note].filter(Boolean).map(phones).join('\n') || 'ไม่มีรายละเอียดเพิ่มเติม'}</div></details>`).join('') || '<div class="hint">ไม่พบรายการ</div>';
   };
   draw(); $('#q').oninput = draw;
+  if (S.period) {
+    $('#back').onclick = () => { S.tab = 'sum'; S.period = ''; render(); scrollTo(0, S.sumY); };
+    $('#showAll').onclick = () => { S.period = ''; render(); $('#history').scrollIntoView(); };
+  }
 }
+
+// ยอดซ่อมในหน้าสรุป กดเพื่อเปิดรายการของเดือน/ปีนั้น
+const repairs = (baht, period) => baht ? `<button type="button" class="amount" data-period="${period}">${nf(baht)} ›</button>` : nf(baht);
+const periodName = p => p.split('-').reverse().join('/');
 
 function viewSum() {
   const v = car(), s = Calc.summary(v, S.data.policies, today(), S.data.compareStart);
@@ -312,10 +320,10 @@ function viewSum() {
   <div class="card"><h2>ค่าใช้รถต่อ กม. (บาท)</h2><table><tr><th></th><th>12 เดือน</th><th>ตั้งแต่ ${s.all.start.slice(0, 4)}</th></tr>
   ${cost.map(([n, k]) => `<tr><td>${k === 'total' ? '<b>รวม</b>' : n}</td><td>${nf(s.last12[k], 2)}</td><td>${nf(s.all[k], 2)}</td></tr>`).join('')}</table></div>
   <div class="card"><h2>รายปี</h2><div class="scroll"><table><tr><th>ปี</th><th>กม.</th><th>กม./ลิตร</th><th>น้ำมัน</th><th>ซ่อม</th><th>บาท/กม.</th></tr>
-  ${years.map(y => `<tr><td>${y.y}</td><td>${nf(y.km)}</td><td>${nf(y.kml, 2)}${y.odd ? ' ⚠' : ''}</td><td>${nf(y.thb)}</td><td>${nf(y.maint)}</td><td>${nf(y.perKm, 2)}</td></tr>`).join('')}</table></div>
+  ${years.map(y => `<tr><td>${y.y}</td><td>${nf(y.km)}</td><td>${nf(y.kml, 2)}${y.odd ? ' ⚠' : ''}</td><td>${nf(y.thb)}</td><td>${repairs(y.maint, y.y)}</td><td>${nf(y.perKm, 2)}</td></tr>`).join('')}</table></div>
   ${years.some(y => y.odd) ? '<div class="hint">⚠ ค่าผิดปกติ ข้อมูลปีนั้นน่าจะไม่ครบ</div>' : ''}</div>
   <div class="card"><h2>จ่ายรายเดือน (บาท)</h2><table><tr><th>เดือน</th><th>น้ำมัน</th><th>ซ่อม</th></tr>
-  ${s.months.map(m => `<tr><td>${m.key.split('-').reverse().join('/')}</td><td>${nf(m.fuel)}</td><td>${nf(m.maint)}</td></tr>`).join('')}</table>
+  ${s.months.map(m => `<tr><td>${m.key.split('-').reverse().join('/')}</td><td>${nf(m.fuel)}</td><td>${repairs(m.maint, m.key)}</td></tr>`).join('')}</table>
   <div class="hint">รวม 12 เดือน ${nf(spend12)} บาท (ไม่รวมประกันและภาษี ${nf(s.annual)} บาท/ปี)</div></div>
   <div class="card"><h2>กำหนดที่ต้องดูแล</h2>${al.length ? list(al) : '<div class="alert ok">ยังไม่มีรายการใกล้ครบ</div>'}</div>
   ${policyCard(v)}`;
@@ -346,7 +354,10 @@ function viewSettings() {
 }
 
 document.addEventListener('click', e => {
+  const link = e.target.closest('[data-period]');
+  if (link) { S.sumY = scrollY; S.period = link.dataset.period; S.tab = 'table'; S.edit = false; render(); $('#history').scrollIntoView(); return; }
   const b = e.target.closest('[data-car],[data-tab]'); if (!b) return;
+  S.period = '';
   if (b.dataset.car) { S.car = b.dataset.car; store.set('car', S.car); if (S.tab === 'settings') S.tab = 'fuel'; }
   else S.tab = b.dataset.tab;
   S.edit = false;
