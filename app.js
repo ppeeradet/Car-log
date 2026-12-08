@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '4';
+const VERSION = '5';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -412,7 +412,7 @@ function viewSum() {
   if (!s) { $('#view').innerHTML = '<div class="card">ยังไม่มีข้อมูลเติมน้ำมันของรถคันนี้</div>'; return; }
   const al = alerts(v);
   const cost = [['น้ำมัน', 'fuel'], ['ซ่อมบำรุง', 'maint'], ['ประกันและภาษี', 'fixed'], ['รวม', 'total']];
-  const years = s.years.filter(y => y.y >= s.all.start.slice(0, 4));
+  const years = s.years;
   const spend12 = s.months.reduce((a, m) => a + m.thb + m.maint, 0);
   const grade = k => !k || !s.last12.kml ? '' : k < s.last12.kml * 0.9 ? 'bad' : k < s.last12.kml * 0.97 ? 'low' : 'good';
   const segs = Calc.segments(v).slice(-10).reverse(), types = Calc.byType(v);
