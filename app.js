@@ -8,6 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
+const VERSION = '3';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -27,7 +28,7 @@ const uniq = a => [...new Set(a.filter(Boolean))];
 const options = (list, sel) => list.map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('');
 const every = x => [x.km ? nf(x.km) + ' กม.' : '', x.months ? x.months + ' เดือน' : ''].filter(Boolean).join(' / ');
 const phones = s => esc(s).replace(/0\d{1,2}-?\d{6,7}/g, m => `<a href="tel:${m.replace(/-/g, '')}">${m}</a>`);
-const S = { cfg: store.get('cfg'), data: store.get('data'), car: store.get('car'), mode: store.get('mode') || 'price', tab: 'fuel', busy: false, edit: false, period: '', sumY: 0, manage: false };
+const S = { cfg: store.get('cfg'), data: store.get('data'), car: store.get('car'), mode: store.get('mode') || 'price', tab: 'fuel', busy: false, edit: false, period: '', sumY: 0, manage: false, editing: null, shown: 5 };
 
 async function api(action, body = {}) {
   const res = await fetch(S.cfg.url, { method: 'POST', body: JSON.stringify({ key: S.cfg.key, action, ...body }) });
@@ -63,12 +64,61 @@ async function submit(form, action, body, done) {
   S.busy = false;
 }
 
+// แก้/ลบรายการย้อนหลัง
+function viewEdit() {
+  const v = car(), { type, old } = S.editing, fuel = type === 'fuel';
+  const types = uniq([old.type, v.fuelType, ...(FUELS[v.engine] || []), ...v.fuel.map(r => r.type)]);
+  const input = (id, label, value, mode) => `<div><label for="${id}">${label}</label><input id="${id}" ${mode ? `inputmode="${mode}"` : ''} value="${esc(value)}"></div>`;
+  $('#view').innerHTML = `<form class="card" id="f" novalidate><h2>แก้ไข${fuel ? 'การเติมน้ำมัน' : 'รายการซ่อม'} · ${esc(v.name)}</h2>
+  <label for="date">วันที่</label><input type="date" id="date" value="${old.d}" max="${today()}">
+  ${fuel ? `${input('odo', 'เลขไมล์', old.odo, 'numeric')}
+    <div class="row">${input('liters', 'ลิตร', old.l, 'decimal')}${input('thb', 'ยอดเงิน (บาท)', old.thb, 'decimal')}</div>
+    <label for="type">ชนิดน้ำมัน</label><select id="type">${options(types, old.type)}</select>
+    <label class="check"><input type="checkbox" id="full" ${old.full === false ? '' : 'checked'}> เติมเต็มถัง</label>
+    <label class="check"><input type="checkbox" id="missed" ${old.missed ? 'checked' : ''}> ลืมจดการเติมครั้งก่อน</label>
+    <label for="note">หมายเหตุ</label><input id="note" value="${esc(old.note || '')}">`
+  : `<label for="item">รายการ</label><input id="item" value="${esc(old.item)}">
+    <label for="cats">หมวด (คั่นด้วย , )</label><input id="cats" value="${esc(old.cats)}">
+    <div class="row">${input('odo', 'เลขไมล์', old.odo || '', 'numeric')}${input('cost', 'ค่าใช้จ่าย (บาท)', old.cost || '', 'decimal')}</div>
+    <label for="shop">ร้าน</label><input id="shop" value="${esc(old.shop || '')}">
+    <label for="note">รายละเอียด</label><textarea id="note" rows="3">${esc(old.note || '')}</textarea>`}
+  <button class="primary">บันทึกการแก้ไข</button>
+  <div class="row" style="margin-top:10px"><button type="button" id="cancel">ยกเลิก</button><button type="button" id="remove">🗑 ลบรายการนี้</button></div></form>`;
+  const close = msg => { S.editing = null; render(); scrollTo(0, 0); if (msg) toast(msg); };
+  const send = async (action, body, msg) => {
+    if (S.busy) return;
+    S.busy = true;
+    try { await api(action, { car: v.key, old, ...body, id: crypto.randomUUID() }); close(msg); }
+    catch (e) { toast(e.message === 'ไม่รู้จักคำสั่ง' ? 'ต้องอัปเดต Apps Script เป็นเวอร์ชันใหม่ก่อน' : 'บันทึกไม่สำเร็จ: ' + e.message); }
+    S.busy = false;
+  };
+  const num = id => $('#' + id).value.replace(/,/g, '').trim();
+  $('#cancel').onclick = () => close();
+  $('#remove').onclick = e => {
+    if (!e.target.dataset.sure) { e.target.dataset.sure = '1'; e.target.textContent = 'ยืนยันลบ (กู้คืนในแอปไม่ได้)'; e.target.style.color = 'var(--bad)'; return; }
+    send(fuel ? 'deleteFuel' : 'deleteMaint', {}, 'ลบรายการแล้ว');
+  };
+  $('#f').onsubmit = e => {
+    e.preventDefault();
+    const date = $('#date').value;
+    if (!date) return toast('ใส่วันที่');
+    if (fuel) {
+      if (!(num('odo') > 0 && num('liters') > 0 && num('thb') > 0)) return toast('ใส่เลขไมล์ ลิตร และยอดเงินให้ครบ');
+      send('updateFuel', { date, odo: num('odo'), liters: num('liters'), thb: num('thb'), fuelType: $('#type').value, full: $('#full').checked, missed: $('#missed').checked, note: $('#note').value }, 'แก้ไขแล้ว');
+    } else {
+      if (!$('#item').value.trim()) return toast('พิมพ์รายการ');
+      send('updateMaint', { date, odo: num('odo'), item: $('#item').value.trim(), cats: $('#cats').value.split(',').map(c => c.trim()).filter(Boolean).join(', '), cost: num('cost'), shop: $('#shop').value, note: $('#note').value }, 'แก้ไขแล้ว');
+    }
+  };
+}
+
 function render() {
   const ready = S.cfg && S.data;
   $('#cars').innerHTML = !ready ? '' : S.data.vehicles.map(v => `<button class="chip" data-car="${esc(v.key)}" aria-pressed="${v.key === car().key && S.tab !== 'settings'}">${esc(v.name)}</button>`).join('') + '<button class="chip" data-tab="settings" aria-label="เพิ่มรถและตั้งค่า">＋ ⚙</button>';
   $('#nav').innerHTML = !ready ? '' : [['fuel', '⛽ น้ำมัน'], ['maint', '🔧 บันทึกซ่อม'], ['table', '📋 ตารางบำรุง'], ['sum', '📊 สรุป']].map(([k, n]) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${n}</button>`).join('');
   if (!S.cfg) return setup();
   if (!S.data) { $('#view').innerHTML = '<div class="card">กำลังโหลดข้อมูล…</div>'; return; }
+  if (S.editing) return viewEdit();
   ({ fuel: viewFuel, maint: viewMaint, table: viewTable, sum: viewSum, settings: viewSettings })[S.tab]();
 }
 
@@ -120,7 +170,10 @@ function viewFuel() {
   <div class="alert soon" id="warn" hidden></div>
   <button class="primary">บันทึก</button></form>
   ${al.length ? `<div class="card"><h2>ใกล้ครบ / เลยกำหนด</h2>${list(al)}</div>` : ''}
-  ${last ? `<div class="card"><h2>ล่าสุด</h2><ul>${v.fuel.slice(-5).reverse().map(r => `<li><span>${th(r.d)}<br><small>${nf(r.odo)} กม. · ${esc(r.type)}</small></span><span>${nf(r.thb)} บาท<br><small>${nf(r.l, 2)} ลิตร · ${nf(r.thb / r.l, 2)}/ลิตร</small></span></li>`).join('')}</ul></div>` : ''}`;
+  ${last ? `<div class="card"><h2>ล่าสุด</h2><div class="hint">แตะรายการเพื่อแก้ไขหรือลบ</div><ul id="fuelList">${v.fuel.slice(-S.shown).reverse().map((r, i) => `<li class="tap" tabindex="0" role="button" data-i="${v.fuel.length - 1 - i}"><span>${th(r.d)}<br><small>${nf(r.odo)} กม. · ${esc(r.type)}</small></span><span>${nf(r.thb)} บาท<br><small>${nf(r.l, 2)} ลิตร · ${nf(r.thb / r.l, 2)}/ลิตร${r.full === false ? ' · ไม่เต็มถัง' : ''}</small></span></li>`).join('')}</ul>${v.fuel.length > S.shown ? '<button type="button" class="link" id="more">ดูรายการเก่ากว่านี้</button>' : ''}</div>` : ''}`;
+  const open = e => { const li = e.target.closest('li.tap'); if (!li) return; S.editing = { type: 'fuel', old: v.fuel[li.dataset.i] }; render(); scrollTo(0, 0); };
+  if (last) { $('#fuelList').onclick = open; $('#fuelList').onkeydown = e => { if (e.key === 'Enter') open(e); }; }
+  if ($('#more')) $('#more').onclick = () => { const y = scrollY; S.shown += 30; viewFuel(); scrollTo(0, y); };
   const val = id => parseFloat($('#' + id).value.replace(/,/g, ''));
   const type = () => $('#type').value === OTHER ? $('#typeOther').value.trim() : $('#type').value;
   const litres = () => byPrice ? Math.round(val('thb') / val('x') * 1000) / 1000 : val('x');
@@ -337,9 +390,10 @@ function viewTable() {
     const q = $('#q').value.trim().toLowerCase();
     const rows = hist.filter(x => !S.period || (x.d || '').startsWith(S.period)).filter(x => !q || [x.item, x.cats, x.shop, x.note, th(x.d)].join(' ').toLowerCase().includes(q));
     $('#total').textContent = `${rows.length} รายการ · รวม ${nf(rows.reduce((a, x) => a + x.cost, 0))} บาท · แตะเพื่อดูรายละเอียด`;
-    $('#logs').innerHTML = rows.map(x => `<details class="log"${S.period ? ' open' : ''}><summary><span>${esc(x.item)}<br><small>${th(x.d)}${x.odo ? ' · ' + nf(x.odo) + ' กม.' : ''}</small></span><span>${x.cost ? nf(x.cost, x.cost % 1 ? 2 : 0) : '–'}</span></summary><div class="more">${[x.shop && 'ร้าน: ' + x.shop, x.cats && 'หมวด: ' + x.cats, x.note].filter(Boolean).map(phones).join('\n') || 'ไม่มีรายละเอียดเพิ่มเติม'}</div></details>`).join('') || '<div class="hint">ไม่พบรายการ</div>';
+    $('#logs').innerHTML = rows.map(x => `<details class="log"${S.period ? ' open' : ''}><summary><span>${esc(x.item)}<br><small>${th(x.d)}${x.odo ? ' · ' + nf(x.odo) + ' กม.' : ''}</small></span><span>${x.cost ? nf(x.cost, x.cost % 1 ? 2 : 0) : '–'}</span></summary><div class="more">${[x.shop && 'ร้าน: ' + x.shop, x.cats && 'หมวด: ' + x.cats, x.note].filter(Boolean).map(phones).join('\n') || 'ไม่มีรายละเอียดเพิ่มเติม'}</div><button type="button" class="link fix" data-i="${v.maint.indexOf(x)}">✏️ แก้ไข / ลบ</button></details>`).join('') || '<div class="hint">ไม่พบรายการ</div>';
   };
   draw(); $('#q').oninput = draw;
+  $('#logs').onclick = e => { const b = e.target.closest('.fix'); if (!b) return; S.editing = { type: 'maint', old: v.maint[b.dataset.i] }; render(); scrollTo(0, 0); };
   if (S.period) {
     $('#back').onclick = () => { S.tab = 'sum'; S.period = ''; render(); scrollTo(0, S.sumY); };
     $('#showAll').onclick = () => { S.period = ''; render(); $('#history').scrollIntoView(); };
@@ -349,6 +403,9 @@ function viewTable() {
 // ยอดซ่อมในหน้าสรุป กดเพื่อเปิดรายการของเดือน/ปีนั้น
 const repairs = (baht, period) => baht ? `<button type="button" class="amount" data-period="${period}">${nf(baht)} ›</button>` : nf(baht);
 const periodName = p => p.split('-').reverse().join('/');
+const periodCard = (title, head, rows, foot) => `<div class="card"><h2>${title}</h2><div class="scroll"><table class="tight"><tr><th>${head}</th><th>กม.</th><th>กม./ลิตร</th><th>น้ำมัน</th><th>ซ่อม</th><th>บาท/กม.</th></tr>
+  ${rows.map(r => `<tr><td>${r.label}</td><td>${nf(r.km)}</td><td>${nf(r.kml, 2)}${r.odd ? ' ⚠' : ''}</td><td>${nf(r.thb)}</td><td>${repairs(r.maint, r.key)}</td><td>${nf(r.perKm, 2)}</td></tr>`).join('')}</table></div>
+  ${rows.some(r => r.odd) ? '<div class="hint">⚠ ค่าผิดปกติ ข้อมูลช่วงนั้นน่าจะไม่ครบ</div>' : ''}${foot ? `<div class="hint">${foot}</div>` : ''}</div>`;
 
 function viewSum() {
   const v = car(), s = Calc.summary(v, S.data.policies, today(), S.data.compareStart);
@@ -356,7 +413,7 @@ function viewSum() {
   const al = alerts(v);
   const cost = [['น้ำมัน', 'fuel'], ['ซ่อมบำรุง', 'maint'], ['ประกันและภาษี', 'fixed'], ['รวม', 'total']];
   const years = s.years.filter(y => y.y >= s.all.start.slice(0, 4));
-  const spend12 = s.months.reduce((a, m) => a + m.fuel + m.maint, 0);
+  const spend12 = s.months.reduce((a, m) => a + m.thb + m.maint, 0);
   const grade = k => !k || !s.last12.kml ? '' : k < s.last12.kml * 0.9 ? 'bad' : k < s.last12.kml * 0.97 ? 'low' : 'good';
   const segs = Calc.segments(v).slice(-10).reverse(), types = Calc.byType(v);
   $('#view').innerHTML = `<div class="card"><h2>อัตราสิ้นเปลือง (กม./ลิตร)</h2>
@@ -368,12 +425,8 @@ function viewSum() {
   ${types.length > 1 ? `<div class="card"><h2>แยกตามชนิดน้ำมัน</h2><table><tr><th>ชนิด</th><th>ครั้ง</th><th>กม./ลิตร</th><th>บาท/กม.</th></tr>${types.map(t => `<tr><td class="wrap">${esc(t.type)}</td><td>${t.n}</td><td>${nf(t.kml, 2)}</td><td>${nf(t.perKm, 2)}</td></tr>`).join('')}</table><div class="hint">คนละช่วงเวลาและราคา ใช้เทียบคร่าวๆ เท่านั้น</div></div>` : ''}
   <div class="card"><h2>ค่าใช้รถต่อ กม. (บาท)</h2><table><tr><th></th><th>12 เดือน</th><th>ตั้งแต่ ${s.all.start.slice(0, 4)}</th></tr>
   ${cost.map(([n, k]) => `<tr><td>${k === 'total' ? '<b>รวม</b>' : n}</td><td>${nf(s.last12[k], 2)}</td><td>${nf(s.all[k], 2)}</td></tr>`).join('')}</table></div>
-  <div class="card"><h2>รายปี</h2><div class="scroll"><table><tr><th>ปี</th><th>กม.</th><th>กม./ลิตร</th><th>น้ำมัน</th><th>ซ่อม</th><th>บาท/กม.</th></tr>
-  ${years.map(y => `<tr><td>${y.y}</td><td>${nf(y.km)}</td><td>${nf(y.kml, 2)}${y.odd ? ' ⚠' : ''}</td><td>${nf(y.thb)}</td><td>${repairs(y.maint, y.y)}</td><td>${nf(y.perKm, 2)}</td></tr>`).join('')}</table></div>
-  ${years.some(y => y.odd) ? '<div class="hint">⚠ ค่าผิดปกติ ข้อมูลปีนั้นน่าจะไม่ครบ</div>' : ''}</div>
-  <div class="card"><h2>จ่ายรายเดือน (บาท)</h2><table><tr><th>เดือน</th><th>น้ำมัน</th><th>ซ่อม</th></tr>
-  ${s.months.map(m => `<tr><td>${m.key.split('-').reverse().join('/')}</td><td>${nf(m.fuel)}</td><td>${repairs(m.maint, m.key)}</td></tr>`).join('')}</table>
-  <div class="hint">รวม 12 เดือน ${nf(spend12)} บาท (ไม่รวมประกันและภาษี ${nf(s.annual)} บาท/ปี)</div></div>
+  ${periodCard('รายเดือน', 'เดือน', s.months.map(m => ({ ...m, key: m.key, label: periodName(m.key) })), `จ่าย 12 เดือน ${nf(spend12)} บาท (ไม่รวมประกันและภาษี ${nf(s.annual)} บาท/ปี)`)}
+  ${periodCard('รายปี', 'ปี', years.map(y => ({ ...y, key: y.y, label: y.y })), '')}
   <div class="card"><h2>กำหนดที่ต้องดูแล</h2>${al.length ? list(al) : '<div class="alert ok">ยังไม่มีรายการใกล้ครบ</div>'}</div>
   ${policyCard(v)}`;
 }
@@ -387,6 +440,9 @@ function viewSettings() {
   <details><summary>ตารางรอบบำรุง (แก้ตอนนี้หรือทีหลังก็ได้)</summary><div class="hint">ค่าเริ่มต้นเป็นค่าเสนอ ควรเทียบกับคู่มือรถ</div><div id="ed"></div></details>
   <button class="primary">เพิ่มรถ</button></form>
   <div class="card"><h2>ธีมสี</h2><div class="seg" id="theme">${THEMES.map(([k, n]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${n}</button>`).join('')}</div></div>
+  ${S.data.vehicles.length > 1 ? `<div class="card"><h2>ลบรถ</h2><label for="dcar">รถที่จะลบ</label><select id="dcar">${S.data.vehicles.map(v => `<option value="${esc(v.key)}">${esc(v.name)}</option>`).join('')}</select>
+  <label for="dconfirm" id="dlabel"></label><input id="dconfirm" autocomplete="off">
+  <button type="button" id="dgo" style="width:100%;margin-top:10px;color:var(--bad)" disabled>ลบรถคันนี้</button><div class="hint">รถจะหายจากแอป แต่ข้อมูลยังเก็บเป็นแท็บซ่อนไว้ใน Sheet</div></div>` : ''}
   <div class="card"><h2>การเชื่อมต่อ</h2><button id="reload">โหลดข้อมูลใหม่</button> <button id="out">ออกจากเครื่องนี้</button></div>`;
   const engineChanged = () => { $('#ftype').innerHTML = options([...FUELS[$('#engine').value], OTHER]); $('#ftypeOther').hidden = true; editor($('#ed'), template($('#engine').value)); };
   engineChanged();
@@ -404,6 +460,19 @@ function viewSettings() {
     store.set('theme', k); document.documentElement.dataset.theme = k;
     [...$('#theme').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.themePick === k));
   };
+  if ($('#dcar')) {
+    const check = () => { $('#dlabel').textContent = `พิมพ์ ${$('#dcar').value} เพื่อยืนยัน`; $('#dgo').disabled = $('#dconfirm').value.trim() !== $('#dcar').value; };
+    check();
+    $('#dcar').onchange = () => { $('#dconfirm').value = ''; check(); };
+    $('#dconfirm').oninput = check;
+    $('#dgo').onclick = async () => {
+      if (S.busy) return;
+      S.busy = true; $('#dgo').disabled = true;
+      try { await api('deleteVehicle', { car: $('#dcar').value, id: crypto.randomUUID() }); S.car = S.data.vehicles[0].key; store.set('car', S.car); render(); toast('ลบรถแล้ว'); }
+      catch (e) { toast(e.message === 'ไม่รู้จักคำสั่ง' ? 'ต้องอัปเดต Apps Script เป็นเวอร์ชันใหม่ก่อน' : 'ลบไม่สำเร็จ: ' + e.message); check(); }
+      S.busy = false;
+    };
+  }
   $('#reload').onclick = () => refresh(true);
   $('#out').onclick = () => { try { ['cfg', 'data', 'car'].forEach(k => localStorage.removeItem('carlog.' + k)); } catch {} S.cfg = S.data = null; S.tab = 'fuel'; render(); };
 }
@@ -415,7 +484,7 @@ document.addEventListener('click', e => {
   S.period = '';
   if (b.dataset.car) { S.car = b.dataset.car; store.set('car', S.car); if (S.tab === 'settings') S.tab = 'fuel'; }
   else S.tab = b.dataset.tab;
-  S.edit = false; S.manage = false;
+  S.edit = false; S.manage = false; S.editing = null; S.shown = 5;
   render(); scrollTo(0, 0);
 });
 
@@ -426,11 +495,23 @@ async function refresh(loud) {
     await api('load');
     // ไม่วาดหน้าใหม่ทับข้อมูลที่กำลังพิมพ์
     const typing = [...document.querySelectorAll('#view input:not([type=date]):not([type=checkbox]), #view textarea')].some(i => i.value);
-    if (before !== JSON.stringify(S.data) && ((!typing && !S.edit && S.tab !== 'settings') || before === 'null')) render();
+    if (before !== JSON.stringify(S.data) && ((!typing && !S.edit && !S.editing && S.tab !== 'settings') || before === 'null')) render();
     if (loud) toast('โหลดข้อมูลแล้ว');
   } catch (e) { toast('โหลดข้อมูลไม่ได้: ' + e.message); }
 }
+async function update() {
+  try {
+    const page = await (await fetch('index.html?t=' + Date.now(), { cache: 'no-store' })).text();
+    const next = (page.match(/app\.js\?v=(\w+)/) || [])[1];
+    const typing = [...document.querySelectorAll('#view input:not([type=date]):not([type=checkbox]), #view textarea')].some(i => i.value);
+    if (!next || next === VERSION || typing || S.editing || sessionStorage.getItem('carlog.updated') === next) return;
+    sessionStorage.setItem('carlog.updated', next);
+    await Promise.all(['./', 'index.html', 'app.js?v=' + next, 'calc.js?v=' + next].map(u => fetch(u, { cache: 'reload' })));
+    location.reload();
+  } catch {}
+}
 render();
 refresh();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+update();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); update(); } });
 })();

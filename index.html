@@ -69,6 +69,7 @@ table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:ta
 th,td{text-align:right;padding:6px 4px;border-top:1px solid var(--line);white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
 th{color:var(--mute);font-weight:500;border-top:0}
+li.tap{cursor:pointer}table.tight{font-size:13px}table.tight th,table.tight td{padding-left:2px;padding-right:2px}
 .acts{display:flex;gap:6px;flex:0 0 auto}.acts button{padding:6px 11px;font-size:14px}.acts .danger{color:var(--bad);border-color:var(--bad)}
 .amount{border:0;background:none;padding:6px 0 6px 10px;margin:-6px 0;color:var(--acc);text-decoration:underline;font:inherit}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
@@ -88,7 +89,7 @@ details summary{cursor:pointer;color:var(--mute);margin-top:12px;font-size:14px}
 <main id="view" aria-live="polite"></main>
 <div id="toast" hidden role="status"></div>
 <nav id="nav"></nav>
-<script src="calc.js"></script>
-<script src="app.js"></script>
+<script src="calc.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

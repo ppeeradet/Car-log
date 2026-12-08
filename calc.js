@@ -44,10 +44,16 @@ const Calc = (() => {
     const yr = annual(policies, v.key);
     const good = segments(v).filter(s => !s.odd);
 
+    // กม./ลิตร และค่าน้ำมันต่อ กม. คิดจากช่วงเต็มถังถึงเต็มถังเท่านั้น (ช่วงลืมจดหรือยังไม่เติมเต็มไม่นับ)
+    const segs = segments(v);
+    const tank = test => {
+      const a = segs.filter(x => test(x.d)), km = sum(a, x => x.km), l = sum(a, x => x.l);
+      return { kml: l ? km / l : null, perKm: km ? sum(a, x => x.thb) / km : null };
+    };
     const cut = addMonths(lastDate, -12), f12 = f.filter(r => r.d > cut && r.dist !== null);
-    const km12 = sum(f12, r => r.dist), l12 = sum(f12, r => r.l);
+    const km12 = sum(f12, r => r.dist), t12 = tank(d => d > cut);
     const maint12 = sum(m.filter(x => x.d && x.d > addMonths(today, -12)), x => x.cost);
-    const last12 = { km: km12, kml: km12 / l12, fuel: sum(f12, r => r.thb) / km12, maint: maint12 / km12, fixed: yr / km12 };
+    const last12 = { km: km12, kml: t12.kml, fuel: t12.perKm, maint: maint12 / km12, fixed: yr / km12 };
     last12.total = last12.fuel + last12.maint + last12.fixed;
 
     const first = [...f.map(r => r.d), ...m.filter(x => x.d).map(x => x.d)].sort()[0];
@@ -64,19 +70,20 @@ const Calc = (() => {
     const all = { start, km: dist, kml: kmlAll, fuel: price / kmlAll, maint: maintAll / dist, fixed: yr * days(start, lastDate) / 365.25 / dist };
     all.total = all.fuel + all.maint + all.fixed;
 
-    const med = median(segments(v).map(s => s.kml));
-    const years = [...new Set(f.map(r => r.d.slice(0, 4)))].sort().reverse().map(y => {
-      const a = f.filter(r => r.d.startsWith(y) && r.dist !== null);
-      const km = sum(a, r => r.dist), l = sum(a, r => r.l), thb = sum(a, r => r.thb);
-      const mt = sum(m.filter(x => x.d && x.d.startsWith(y)), x => x.cost);
-      const kml = l ? km / l : null;
-      return { y, km, kml, thb, maint: mt, perKm: km ? (thb + mt) / km : null, odd: kml !== null && (kml > med * 1.3 || kml < med * 0.65) };
-    });
+    const med = median(segs.map(s => s.kml));
+    const period = key => {
+      const a = f.filter(r => r.d.startsWith(key) && r.dist !== null), all = f.filter(r => r.d.startsWith(key));
+      const km = sum(a, r => r.dist), thb = sum(all, r => r.thb), t = tank(d => d.startsWith(key));
+      const mt = sum(m.filter(x => x.d && x.d.startsWith(key)), x => x.cost);
+      return { km, kml: t.kml, thb, maint: mt, perKm: t.perKm !== null && km ? t.perKm + mt / km : null,
+        odd: t.kml !== null && (t.kml > med * 1.3 || t.kml < med * 0.65) };
+    };
+    const years = [...new Set(f.map(r => r.d.slice(0, 4)))].sort().reverse().map(y => ({ y, ...period(y) }));
 
     const months = [];
     for (let i = 0; i < 12; i++) {
       const key = addMonths(today.slice(0, 7) + '-01', -i).slice(0, 7);
-      months.push({ key, fuel: sum(f.filter(r => r.d.startsWith(key)), r => r.thb), maint: sum(m.filter(x => x.d && x.d.startsWith(key)), x => x.cost) });
+      months.push({ key, ...period(key) });
     }
 
     const lastSeg = good.length ? good[good.length - 1] : null;

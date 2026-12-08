@@ -11,7 +11,8 @@ function doPost(e) {
     var key = PropertiesService.getScriptProperties().getProperty('APP_KEY');
     if (!key || key.length < 12) throw new Error('ยังไม่ได้ตั้ง APP_KEY (อย่างน้อย 12 ตัว) ใน Script properties');
     if (req.key !== key) { Utilities.sleep(1500); throw new Error('รหัสไม่ถูกต้อง'); }
-    var actions = { load: load_, addFuel: addFuel_, addMaint: addMaint_, addVehicle: addVehicle_, renew: renew_, undo: undo_, saveSchedule: saveSchedule_, editCategory: editCategory_ };
+    var actions = { load: load_, addFuel: addFuel_, addMaint: addMaint_, addVehicle: addVehicle_, renew: renew_, undo: undo_, saveSchedule: saveSchedule_, editCategory: editCategory_,
+      updateFuel: updateFuel_, deleteFuel: deleteFuel_, updateMaint: updateMaint_, deleteMaint: deleteMaint_, deleteVehicle: deleteVehicle_ };
     if (!actions[req.action]) throw new Error('ไม่รู้จักคำสั่ง');
     if (req.action === 'load') {
       out = { ok: true, data: load_() };
@@ -329,4 +330,93 @@ function editCategory_(req) {
     changed++;
   });
   return { changed: changed };
+}
+
+/** หาแถวของรายการเดิมจากค่าที่แอปเห็นตอนกดแก้ (กันแก้ผิดแถวถ้า Sheet เปลี่ยนไปแล้ว) */
+function findRow_(s, cols, test) {
+  var n = s.getLastRow() - 1, v = n > 0 ? s.getRange(2, 1, n, cols).getValues() : [];
+  for (var i = v.length - 1; i >= 0; i--) if (test(v[i])) return i + 2;
+  throw new Error('ไม่พบรายการเดิม (อาจถูกแก้ไปแล้ว) กดโหลดข้อมูลใหม่');
+}
+function fuelRow_(s, old) {
+  old = old || {};
+  return findRow_(s, 6, function (r) {
+    return iso_(r[0]) === old.d && Number(r[3]) === Number(old.odo) && Number(r[5]) === Number(old.thb) && Math.abs(Number(r[4]) - Number(old.l)) < 0.001;
+  });
+}
+function maintRow_(s, old) {
+  old = old || {};
+  return findRow_(s, 5, function (r) {
+    return iso_(r[0]) === (old.d || '') && String(r[2]) === old.item && (Number(r[1]) || 0) === (Number(old.odo) || 0) && (Number(r[4]) || 0) === (Number(old.cost) || 0);
+  });
+}
+/** คำนวณคอลัมน์ กม./ลิตร ใหม่ เฉพาะช่วงเต็มถังรอบแถวที่แก้ */
+function recalcKml_(s, row) {
+  var last = s.getLastRow();
+  if (last < 2) return;
+  var full = s.getRange(2, 11, last - 1, 1).getValues().map(function (r) { return r[0] !== 'ไม่'; });
+  var start = Math.min(row, last);
+  while (start > 2 && !full[start - 3]) start--;
+  var seen = 0;
+  for (var r = start; r <= last && seen < 2; r++) {
+    s.getRange(r, 9).setValue(full[r - 2] ? kml_(s, r) : '');
+    if (full[r - 2] && r >= row) seen++;
+  }
+}
+function updateFuel_(req) {
+  var c = car_(req.car), s = sheet_(c.fuelTab), row = fuelRow_(s, req.old);
+  var date = date_(req.date), odo = num_(req.odo, 'เลขไมล์', 1), l = num_(req.liters, 'ลิตร', 0.1), thb = num_(req.thb, 'ยอดเงิน', 1);
+  var out = function (r, before) {
+    if (r < 2 || r > s.getLastRow()) return false;
+    var v = s.getRange(r, 1, 1, 4).getValues()[0];
+    if (!(v[0] instanceof Date)) return false;
+    return before ? (v[0] > date || Number(v[3]) >= odo) : (v[0] < date || Number(v[3]) <= odo);
+  };
+  if (out(row - 1, true) || out(row + 1, false)) throw new Error('วันที่หรือเลขไมล์ข้ามรายการข้างเคียง ถ้าจะย้ายลำดับ ให้ลบแล้วบันทึกใหม่');
+  s.getRange(row, 1).setValue(date);
+  s.getRange(row, 3, 1, 4).setValues([[text_(req.fuelType || c.fuelType, 40), odo, l, thb]]);
+  s.getRange(row, 10, 1, 3).setValues([[text_(req.note), req.full === false ? 'ไม่' : 'ใช่', req.missed ? 'ใช่' : '']]);
+  fuelFormulas_(s, row);
+  fuelFormulas_(s, row + 1);
+  recalcKml_(s, row);
+  return { updated: true };
+}
+function deleteFuel_(req) {
+  var c = car_(req.car), s = sheet_(c.fuelTab), row = fuelRow_(s, req.old);
+  s.deleteRow(row);
+  fuelFormulas_(s, row);
+  recalcKml_(s, row);
+  return { deleted: true };
+}
+function updateMaint_(req) {
+  var c = car_(req.car), s = sheet_(c.maintTab), row = maintRow_(s, req.old);
+  var date = date_(req.date), odo = req.odo ? num_(req.odo, 'เลขไมล์', 0) : '';
+  var item = text_(req.item);
+  if (!item) throw new Error('ยังไม่ได้ใส่รายการ');
+  var cost = req.cost === '' || req.cost == null ? '' : num_(req.cost, 'ค่าใช้จ่าย', 0);
+  s.getRange(row, 1, 1, 7).setValues([[date, odo, item, text_(req.cats), cost, text_(req.shop), text_(req.note, 1000)]]);
+  return { updated: true };
+}
+function deleteMaint_(req) {
+  var c = car_(req.car), s = sheet_(c.maintTab);
+  s.deleteRow(maintRow_(s, req.old));
+  return { deleted: true };
+}
+
+/** ลบรถออกจากแอป โดยเก็บข้อมูลไว้เป็นแท็บซ่อน (กู้คืนได้จาก Sheet) */
+function deleteVehicle_(req) {
+  var cars = cars_(), c = car_(req.car);
+  if (cars.length < 2) throw new Error('ต้องมีรถอย่างน้อย 1 คัน');
+  var mark = ' (ลบ ' + Utilities.formatDate(new Date(), ss_().getSpreadsheetTimeZone(), 'yyMMdd-HHmm') + ')';
+  var ds = sheet_(DUE_TAB), block = dueBlocks_()[c.name];
+  if (block) ds.getRange(block.head - 2, 1).setValue(c.name + mark);
+  policyBlock_().rows.forEach(function (p) { if (p.v[0] === c.key) ds.getRange(p.row, 1).setValue(c.key + mark); });
+  var cs = sheet_(CARS_TAB);
+  cs.deleteRow(findRow_(cs, 2, function (r) { return String(r[1]) === c.key; }));
+  [c.fuelTab, c.maintTab].forEach(function (name) {
+    var t = sheet_(name);
+    t.setName(name + mark);
+    t.hideSheet();
+  });
+  return { removed: c.key };
 }
