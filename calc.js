@@ -1,0 +1,108 @@
+// สูตรคำนวณ (ตรงกับแท็บ "วิเคราะห์" ใน Sheet)
+const Calc = (() => {
+  const pad = n => String(n).padStart(2, '0');
+  const addMonths = (iso, n) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    const t = new Date(Date.UTC(y, m - 1 + n, 1));
+    const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+    return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(Math.min(d, last))}`;
+  };
+  const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  const sum = (a, f) => a.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+  const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const i = s.length >> 1; return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2; };
+  const rows = v => v.fuel.map((r, i) => ({ ...r, dist: i ? r.odo - v.fuel[i - 1].odo : null }));
+
+  // ช่วง "เต็มถังถึงเต็มถัง" (type = น้ำมันที่เติมตอนต้นช่วง คือที่ถูกใช้วิ่งจริง)
+  function segments(v) {
+    const out = []; let km = 0, l = 0, thb = 0, ok = true, type = v.fuel[0] && v.fuel[0].type;
+    rows(v).forEach((r, i) => {
+      if (i === 0) return;
+      if (r.missed) ok = false;
+      km += r.dist; l += r.l; thb += r.thb;
+      if (r.full !== false) {
+        if (ok && km > 0 && l > 0) out.push({ d: r.d, km, l, thb, kml: km / l, type: type || '' });
+        km = 0; l = 0; thb = 0; ok = true; type = r.type;
+      }
+    });
+    const med = median(out.map(s => s.kml));
+    out.forEach(s => { s.odd = s.kml > med * 1.35 || s.kml < med * 0.65; });
+    return out;
+  }
+  function byType(v) {
+    const g = {};
+    segments(v).filter(s => !s.odd && s.type).forEach(s => (g[s.type] = g[s.type] || []).push(s));
+    return Object.entries(g).map(([type, a]) => ({ type, n: a.length, kml: sum(a, x => x.km) / sum(a, x => x.l), perKm: sum(a, x => x.thb) / sum(a, x => x.km) })).sort((a, b) => b.n - a.n);
+  }
+  const tags = x => String(x.cats || '').split(',').map(t => t.trim());
+  const avg = s => s.length ? sum(s, x => x.km) / sum(s, x => x.l) : null;
+  const annual = (policies, key) => sum(policies.filter(p => p.car === key), p => p.thb);
+
+  function summary(v, policies, today, compareStart) {
+    const f = rows(v), m = v.maint;
+    if (!f.length) return null;
+    const lastDate = f.reduce((a, r) => r.d > a ? r.d : a, '');
+    const yr = annual(policies, v.key);
+    const good = segments(v).filter(s => !s.odd);
+
+    const cut = addMonths(lastDate, -12), f12 = f.filter(r => r.d > cut && r.dist !== null);
+    const km12 = sum(f12, r => r.dist), l12 = sum(f12, r => r.l);
+    const maint12 = sum(m.filter(x => x.d && x.d > addMonths(today, -12)), x => x.cost);
+    const last12 = { km: km12, kml: km12 / l12, fuel: sum(f12, r => r.thb) / km12, maint: maint12 / km12, fixed: yr / km12 };
+    last12.total = last12.fuel + last12.maint + last12.fixed;
+
+    const first = [...f.map(r => r.d), ...m.filter(x => x.d).map(x => x.d)].sort()[0];
+    const start = compareStart > first ? compareStart : first;
+    const since = f.filter(r => r.d >= start);
+    const odos = [...since.map(r => r.odo), ...m.filter(x => x.d >= start && x.odo).map(x => x.odo)];
+    const dist = Math.max(...f.map(r => r.odo), ...m.map(x => x.odo || 0)) - Math.min(...odos);
+    const withDist = since.filter(r => r.dist !== null);
+    const price = sum(withDist, r => r.thb) / sum(withDist, r => r.l);
+    let ref = withDist;
+    if (v.refStart && v.refEnd) ref = f.filter(r => r.d > v.refStart && r.d <= v.refEnd && r.dist !== null);
+    const kmlAll = sum(ref, r => r.dist) / sum(ref, r => r.l);
+    const maintAll = sum(m.filter(x => !x.d || x.d >= start), x => x.cost);
+    const all = { start, km: dist, kml: kmlAll, fuel: price / kmlAll, maint: maintAll / dist, fixed: yr * days(start, lastDate) / 365.25 / dist };
+    all.total = all.fuel + all.maint + all.fixed;
+
+    const med = median(segments(v).map(s => s.kml));
+    const years = [...new Set(f.map(r => r.d.slice(0, 4)))].sort().reverse().map(y => {
+      const a = f.filter(r => r.d.startsWith(y) && r.dist !== null);
+      const km = sum(a, r => r.dist), l = sum(a, r => r.l), thb = sum(a, r => r.thb);
+      const mt = sum(m.filter(x => x.d && x.d.startsWith(y)), x => x.cost);
+      const kml = l ? km / l : null;
+      return { y, km, kml, thb, maint: mt, perKm: km ? (thb + mt) / km : null, odd: kml !== null && (kml > med * 1.3 || kml < med * 0.65) };
+    });
+
+    const months = [];
+    for (let i = 0; i < 12; i++) {
+      const key = addMonths(today.slice(0, 7) + '-01', -i).slice(0, 7);
+      months.push({ key, fuel: sum(f.filter(r => r.d.startsWith(key)), r => r.thb), maint: sum(m.filter(x => x.d && x.d.startsWith(key)), x => x.cost) });
+    }
+
+    const lastSeg = good.length ? good[good.length - 1] : null;
+    const roll5 = avg(good.slice(-5));
+    return { last: lastSeg, roll5, last12, all, years, months, trend: good.slice(-30), annual: yr,
+      warn: roll5 !== null && last12.kml > 0 && roll5 < last12.kml * 0.9 };
+  }
+
+  function due(v, today, warnKm, warnDays) {
+    const latest = Math.max(0, ...v.fuel.map(r => r.odo), ...v.maint.map(x => x.odo || 0));
+    return v.due.map(it => {
+      const done = v.maint.filter(x => tags(x).includes(it.cat));
+      const km = done.length ? Math.max(...done.map(x => x.odo || 0)) : 0;
+      const d = done.map(x => x.d || '').sort().pop() || '';
+      const base = { cat: it.cat, every: { km: it.km, months: it.months }, lastKm: km, lastDate: d, remKm: null, dueDate: null, remDays: null };
+      if (!it.km && !it.months) return { ...base, status: 'off' };
+      if (!done.length) return { ...base, status: 'none' };
+      const remKm = it.km && km ? km + it.km - latest : null;
+      const dueDate = it.months && d ? addMonths(d, it.months) : null;
+      const remDays = dueDate ? days(today, dueDate) : null;
+      let status = 'ok';
+      if ((remKm !== null && remKm <= 0) || (remDays !== null && remDays <= 0)) status = 'over';
+      else if ((remKm !== null && remKm <= warnKm) || (remDays !== null && remDays <= warnDays)) status = 'soon';
+      return { ...base, status, remKm, dueDate, remDays };
+    });
+  }
+  return { summary, due, segments, byType, tags, addMonths, days };
+})();
+if (typeof module !== 'undefined') module.exports = Calc;
