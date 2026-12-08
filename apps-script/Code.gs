@@ -11,7 +11,7 @@ function doPost(e) {
     var key = PropertiesService.getScriptProperties().getProperty('APP_KEY');
     if (!key || key.length < 12) throw new Error('ยังไม่ได้ตั้ง APP_KEY (อย่างน้อย 12 ตัว) ใน Script properties');
     if (req.key !== key) { Utilities.sleep(1500); throw new Error('รหัสไม่ถูกต้อง'); }
-    var actions = { load: load_, addFuel: addFuel_, addMaint: addMaint_, addVehicle: addVehicle_, renew: renew_, undo: undo_, saveSchedule: saveSchedule_ };
+    var actions = { load: load_, addFuel: addFuel_, addMaint: addMaint_, addVehicle: addVehicle_, renew: renew_, undo: undo_, saveSchedule: saveSchedule_, editCategory: editCategory_ };
     if (!actions[req.action]) throw new Error('ไม่รู้จักคำสั่ง');
     if (req.action === 'load') {
       out = { ok: true, data: load_() };
@@ -249,9 +249,10 @@ function cleanItems_(list) {
   return out;
 }
 
-function writeDue_(s, head, maintTab, items, sources) {
+function writeDue_(s, head, maintTab, items, sources, skip) {
   var m = "'" + maintTab + "'", latest = '$B$' + (head - 1);
   items.forEach(function (it, i) {
+    if (i < (skip || 0)) return;
     var r = head + 1 + i;
     var tag = 'ISNUMBER(SEARCH(", "&$A' + r + '&",",", "&' + m + '!$D$2:$D&","))';
     s.getRange(r, 1, 1, 3).setValues([[it.cat, it.km, it.months]]);
@@ -290,4 +291,42 @@ function saveSchedule_(req) {
   else if (items.length < old) s.deleteRows(block.head + items.length + 1, old - items.length);
   writeDue_(s, block.head, c.maintTab, items, sources);
   return { saved: items.length };
+}
+
+/** จัดการหมวดงานของรถหนึ่งคัน: from ว่าง = เพิ่ม, to ว่าง = ลบ, มีทั้งคู่ = เปลี่ยนชื่อ (ชื่อซ้ำ = รวมหมวด) */
+function editCategory_(req) {
+  var clean = function (v) { return String(v || '').replace(/[,"\n]/g, ' ').trim().slice(0, 40); };
+  var from = String(req.from || '').trim(), to = clean(req.to);
+  if (!from && !to) throw new Error('ใส่ชื่อหมวด');
+  if (from === to) return { changed: 0 };
+  var c = car_(req.car), block = dueBlocks_()[c.name];
+  if (!block) throw new Error('ไม่พบตารางรอบของ ' + c.name);
+  var s = sheet_(DUE_TAB), names = block.items.map(function (it) { return it.cat.trim(); });
+  var i = from ? names.indexOf(from) : -1, j = to ? names.indexOf(to) : -1;
+
+  if (!from) {
+    if (j >= 0) throw new Error('มีหมวดนี้แล้ว');
+    var items = block.items.concat([{ cat: text_(to, 40), km: '', months: '' }]);
+    s.insertRowsAfter(block.head + names.length, 1);
+    writeDue_(s, block.head, c.maintTab, items, null, names.length);
+    return { changed: 1 };
+  }
+  if (i >= 0) {
+    if (to && j < 0) s.getRange(block.head + 1 + i, 1).setValue(text_(to, 40));
+    else {
+      if (names.length < 2) throw new Error('ตารางรอบต้องมีอย่างน้อย 1 รายการ');
+      s.deleteRows(block.head + 1 + i, 1);
+    }
+  }
+  // แก้ป้ายหมวดในประวัติ (ตัวรายการซ่อมยังอยู่ครบ)
+  var m = sheet_(c.maintTab), changed = 0;
+  table_(c.maintTab, 4).forEach(function (r, k) {
+    var tags = String(r[3] || '').split(',').map(function (t) { return t.trim(); }).filter(String);
+    if (tags.indexOf(from) < 0) return;
+    var next = [];
+    tags.forEach(function (t) { var n = t === from ? to : t; if (n && next.indexOf(n) < 0) next.push(n); });
+    m.getRange(k + 2, 4).setValue(text_(next.join(', ')));
+    changed++;
+  });
+  return { changed: changed };
 }

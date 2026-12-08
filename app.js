@@ -24,7 +24,7 @@ const uniq = a => [...new Set(a.filter(Boolean))];
 const options = (list, sel) => list.map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('');
 const every = x => [x.km ? nf(x.km) + ' กม.' : '', x.months ? x.months + ' เดือน' : ''].filter(Boolean).join(' / ');
 const phones = s => esc(s).replace(/0\d{1,2}-?\d{6,7}/g, m => `<a href="tel:${m.replace(/-/g, '')}">${m}</a>`);
-const S = { cfg: store.get('cfg'), data: store.get('data'), car: store.get('car'), mode: store.get('mode') || 'price', tab: 'fuel', busy: false, edit: false, period: '', sumY: 0 };
+const S = { cfg: store.get('cfg'), data: store.get('data'), car: store.get('car'), mode: store.get('mode') || 'price', tab: 'fuel', busy: false, edit: false, period: '', sumY: 0, manage: false };
 
 async function api(action, body = {}) {
   const res = await fetch(S.cfg.url, { method: 'POST', body: JSON.stringify({ key: S.cfg.key, action, ...body }) });
@@ -168,7 +168,51 @@ function viewFuel() {
   };
 }
 
+function viewCats() {
+  const v = car(), planned = Object.fromEntries(v.due.map(x => [x.cat, x]));
+  const used = c => v.maint.filter(x => Calc.tags(x).includes(c)).length;
+  const cats = uniq([...v.due.map(x => x.cat), ...v.maint.flatMap(Calc.tags)]);
+  $('#view').innerHTML = `<div class="card"><h2>จัดการหมวดของ ${esc(v.name)}</h2>
+  <div class="row"><input id="newName" placeholder="ชื่อหมวดใหม่" maxlength="40"><button type="button" id="add" style="flex:0 0 auto">＋ เพิ่ม</button></div>
+  <div class="hint">ลบหรือเปลี่ยนชื่อหมวด รายการซ่อมเดิมยังอยู่ครบ · เปลี่ยนเป็นชื่อที่มีอยู่แล้ว = รวมหมวด</div>
+  <ul id="catList">${cats.map((c, i) => `<li data-i="${i}"><span>${esc(c)}<br><small>ประวัติ ${used(c)} รายการ · ${planned[c] && every(planned[c]) ? 'ทุก ' + every(planned[c]) : 'ไม่เตือนรอบ'}</small></span><span class="acts"><button type="button" class="ren" aria-label="เปลี่ยนชื่อ ${esc(c)}">✏️</button><button type="button" class="del" aria-label="ลบ ${esc(c)}">✕</button></span></li>`).join('')}</ul>
+  <button type="button" class="link" id="done">← กลับไปบันทึกซ่อม</button></div>`;
+  const send = async (from, to, msg) => {
+    if (S.busy) return;
+    S.busy = true;
+    try { await api('editCategory', { car: v.key, from, to, id: crypto.randomUUID() }); const y = scrollY; render(); scrollTo(0, y); toast(msg); }
+    catch (e) { toast(e.message === 'ไม่รู้จักคำสั่ง' ? 'ต้องอัปเดต Apps Script เป็นเวอร์ชันใหม่ก่อน' : 'บันทึกไม่สำเร็จ: ' + e.message); }
+    S.busy = false;
+  };
+  const clean = s => s.replace(/[,"]/g, ' ').trim();
+  $('#done').onclick = () => { S.manage = false; render(); scrollTo(0, 0); };
+  $('#add').onclick = () => {
+    const c = clean($('#newName').value);
+    if (!c) return toast('พิมพ์ชื่อหมวด');
+    if (cats.includes(c)) return toast('มีหมวดนี้แล้ว');
+    send('', c, 'เพิ่มหมวดแล้ว');
+  };
+  $('#catList').onclick = e => {
+    const li = e.target.closest('li'), b = e.target.closest('button'); if (!li || !b) return;
+    const c = cats[li.dataset.i];
+    if (b.classList.contains('ren')) {
+      li.innerHTML = `<input value="${esc(c)}" maxlength="40" aria-label="ชื่อหมวด"><span class="acts"><button type="button" class="ok">บันทึก</button><button type="button" class="no">ยกเลิก</button></span>`;
+      li.querySelector('input').focus();
+    } else if (b.classList.contains('ok')) {
+      const to = clean(li.querySelector('input').value);
+      if (!to) return toast('พิมพ์ชื่อหมวด');
+      if (to === c) return viewCats();
+      send(c, to, cats.includes(to) ? 'รวมหมวดแล้ว' : 'เปลี่ยนชื่อแล้ว');
+    } else if (b.classList.contains('no')) viewCats();
+    else if (b.classList.contains('del')) {
+      if (b.dataset.sure) return send(c, '', 'ลบหมวดแล้ว');
+      b.dataset.sure = '1'; b.textContent = 'ยืนยันลบ'; b.classList.add('danger');
+    }
+  };
+}
+
 function viewMaint() {
+  if (S.manage) return viewCats();
   const v = car(), latest = Math.max(0, ...v.fuel.map(r => r.odo), ...v.maint.map(x => x.odo)), picked = new Set();
   const covers = uniq([...S.data.policies.filter(p => p.car === v.key).map(p => p.cover), 'พ.ร.บ.', 'ภาษีรถ', 'ประกันภัย']);
   const cats = uniq([...v.due.map(x => x.cat), ...v.maint.flatMap(Calc.tags)]);
@@ -177,6 +221,7 @@ function viewMaint() {
   $('#view').innerHTML = `<form class="card" id="f" novalidate><h2>บันทึกซ่อมบำรุง</h2>
   <div class="chips" id="cats">${cats.map(c => chip(c)).join('')}</div>
   <div class="row" style="margin-top:8px"><input id="newcat" placeholder="หมวดอื่นๆ (พิมพ์เอง)" maxlength="40"><button type="button" id="addcat" style="flex:0 0 auto">＋ เพิ่ม</button></div>
+  <button type="button" class="link" id="manage">⚙ จัดการหมวด (เพิ่ม / เปลี่ยนชื่อ / ลบ)</button>
   <label for="item">รายการ (เว้นว่างได้ถ้าเลือกปุ่มแล้ว)</label><input id="item">
   <div class="row"><div><label for="odo">เลขไมล์</label><input id="odo" inputmode="numeric" placeholder="ล่าสุด ${nf(latest)}"></div><div><label for="cost">ค่าใช้จ่าย (บาท)</label><input id="cost" inputmode="decimal"></div></div>
   <div class="row"><div><label for="date">วันที่</label><input type="date" id="date" value="${today()}" max="${today()}"></div><div><label for="shop">ร้าน</label><input id="shop" list="shops"></div></div>
@@ -190,6 +235,7 @@ function viewMaint() {
   <div class="row"><div><label for="start">เริ่ม</label><input type="date" id="start"></div><div><label for="end">สิ้นสุด</label><input type="date" id="end"></div></div>
   <button class="primary">บันทึกการต่ออายุ</button></form>
   <div class="card"><button type="button" data-tab="table" style="width:100%">📋 ดูประวัติและรอบทั้งหมด</button></div>`;
+  $('#manage').onclick = () => { S.manage = true; render(); scrollTo(0, 0); };
   $('#cats').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     const on = b.getAttribute('aria-pressed') !== 'true';
@@ -360,7 +406,7 @@ document.addEventListener('click', e => {
   S.period = '';
   if (b.dataset.car) { S.car = b.dataset.car; store.set('car', S.car); if (S.tab === 'settings') S.tab = 'fuel'; }
   else S.tab = b.dataset.tab;
-  S.edit = false;
+  S.edit = false; S.manage = false;
   render(); scrollTo(0, 0);
 });
 
