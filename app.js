@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '6';
+const VERSION = '7';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -124,9 +124,9 @@ function render() {
 
 function setup() {
   $('#view').innerHTML = `<form class="card" id="f"><h2>ตั้งค่าครั้งแรก</h2>
-  <label for="url">ลิงก์ Web app จาก Apps Script</label><input id="url" type="url" required placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
-  <label for="key">รหัส (APP_KEY)</label><input id="key" type="password" required autocomplete="off">
-  <button class="primary">เชื่อมต่อ</button><div class="hint">เก็บไว้ในเครื่องนี้เท่านั้น</div></form>`;
+  <label for="url">ลิงก์ Web app จาก Apps Script</label><input id="url" name="username" type="text" inputmode="url" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="https://script.google.com/macros/s/…/exec">
+  <label for="key">รหัส (APP_KEY)</label><input id="key" name="password" type="password" autocomplete="current-password" required>
+  <button class="primary">เชื่อมต่อ</button><div class="hint">เก็บไว้ในเครื่องนี้ ถ้ามือถือถามให้บันทึกรหัสผ่าน กดบันทึกได้ เครื่องใหม่จะเติมให้</div></form>`;
   $('#f').onsubmit = async e => {
     e.preventDefault();
     const url = $('#url').value.trim();
