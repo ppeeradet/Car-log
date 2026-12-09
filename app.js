@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '8';
+const VERSION = '9';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -28,7 +28,7 @@ const uniq = a => [...new Set(a.filter(Boolean))];
 const options = (list, sel) => list.map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('');
 const every = x => [x.km ? nf(x.km) + ' กม.' : '', x.months ? x.months + ' เดือน' : ''].filter(Boolean).join(' / ');
 const phones = s => esc(s).replace(/0\d{1,2}-?\d{6,7}/g, m => `<a href="tel:${m.replace(/-/g, '')}">${m}</a>`);
-const S = { cfg: store.get('cfg'), data: store.get('data'), car: store.get('car'), mode: store.get('mode') || 'price', tab: 'fuel', busy: false, edit: false, period: '', sumY: 0, manage: false, editing: null, shown: 5 };
+const S = { cfg: store.get('cfg'), data: store.get('data'), car: store.get('car'), mode: store.get('mode') || 'price', tab: 'fuel', busy: false, edit: false, period: '', sumY: 0, manage: false, editing: null, shown: 5, segs: 10 };
 
 async function api(action, body = {}) {
   const res = await fetch(S.cfg.url, { method: 'POST', body: JSON.stringify({ key: S.cfg.key, action, ...body }) });
@@ -415,13 +415,14 @@ function viewSum() {
   const years = s.years;
   const spend12 = s.months.reduce((a, m) => a + m.thb + m.maint, 0);
   const grade = k => !k || !s.last12.kml ? '' : k < s.last12.kml * 0.9 ? 'bad' : k < s.last12.kml * 0.97 ? 'low' : 'good';
-  const segs = Calc.segments(v).slice(-10).reverse(), types = Calc.byType(v);
+  const allSegs = Calc.segments(v), segs = allSegs.slice(-S.segs).reverse(), types = Calc.byType(v);
   $('#view').innerHTML = `<div class="card"><h2>อัตราสิ้นเปลือง (กม./ลิตร)</h2>
   <div class="stats"><div><b>${nf(s.last?.kml, 2)}</b><small>ครั้งล่าสุด</small></div><div><b>${nf(s.roll5, 2)}</b><small>เฉลี่ย 5 ครั้ง</small></div><div><b>${nf(s.last12.kml, 2)}</b><small>12 เดือน</small></div></div>
   ${s.warn ? '<div class="alert over">กินน้ำมันมากกว่าปกติเกิน 10% ควรตรวจลมยาง ไส้กรอง และหัวเทียน</div>' : ''}
   <div class="scroll"><table style="margin-top:10px"><tr><th>วันที่</th><th>กม.</th><th>ลิตร</th><th>บาท/กม.</th><th>กม./ลิตร</th></tr>
-  ${segs.map(x => `<tr><td>${th(x.d)}</td><td>${nf(x.km)}</td><td>${nf(x.l, 2)}</td><td>${nf(x.thb / x.km, 2)}</td><td class="${x.odd ? '' : grade(x.kml)}">${nf(x.kml, 2)}${x.odd ? ' ⚠' : ''}</td></tr>`).join('')}</table></div>
-  <div class="hint">เขียว = ปกติ · เหลือง = ต่ำกว่าเฉลี่ย 12 เดือนเกิน 3% · แดง = เกิน 10%</div></div>
+  ${segs.map(x => `<tr><td>${th(x.d)}<br><small>${esc(x.type || '-')}</small></td><td>${nf(x.km)}</td><td>${nf(x.l, 2)}</td><td>${nf(x.thb / x.km, 2)}</td><td class="${x.odd ? '' : grade(x.kml)}">${nf(x.kml, 2)}${x.odd ? ' ⚠' : ''}</td></tr>`).join('')}</table></div>
+  ${allSegs.length > S.segs ? '<button type="button" class="link" id="moreSeg">ดูเก่ากว่านี้</button>' : ''}
+  <div class="hint">เขียว = ปกติ · เหลือง = ต่ำกว่าเฉลี่ย 12 เดือนเกิน 3% · แดง = เกิน 10%<br>ชนิดน้ำมัน = ที่เติมตอนต้นช่วง คือน้ำมันที่ใช้วิ่งระยะนั้น</div></div>
   ${types.length > 1 ? `<div class="card"><h2>แยกตามชนิดน้ำมัน</h2><table><tr><th>ชนิด</th><th>ครั้ง</th><th>กม./ลิตร</th><th>บาท/กม.</th></tr>${types.map(t => `<tr><td class="wrap">${esc(t.type)}</td><td>${t.n}</td><td>${nf(t.kml, 2)}</td><td>${nf(t.perKm, 2)}</td></tr>`).join('')}</table><div class="hint">คนละช่วงเวลาและราคา ใช้เทียบคร่าวๆ เท่านั้น</div></div>` : ''}
   <div class="card"><h2>ค่าใช้รถต่อ กม. (บาท)</h2><table><tr><th></th><th>12 เดือน</th><th>ตั้งแต่ ${s.all.start.slice(0, 4)}</th></tr>
   ${cost.map(([n, k]) => `<tr><td>${k === 'total' ? '<b>รวม</b>' : n}</td><td>${nf(s.last12[k], 2)}</td><td>${nf(s.all[k], 2)}</td></tr>`).join('')}</table></div>
@@ -429,6 +430,7 @@ function viewSum() {
   ${periodCard('รายปี', 'ปี', years.map(y => ({ ...y, key: y.y, label: y.y })), `บาท/กม. คิดเฉพาะน้ำมันและค่าซ่อม (ไม่รวมประกันและภาษี ${nf(s.annual)} บาท/ปี)`)}
   <div class="card"><h2>กำหนดที่ต้องดูแล</h2>${al.length ? list(al) : '<div class="alert ok">ยังไม่มีรายการใกล้ครบ</div>'}</div>
   ${policyCard(v)}`;
+  if ($('#moreSeg')) $('#moreSeg').onclick = () => { const y = scrollY; S.segs += 30; viewSum(); scrollTo(0, y); };
 }
 
 function viewSettings() {
@@ -484,7 +486,7 @@ document.addEventListener('click', e => {
   S.period = '';
   if (b.dataset.car) { S.car = b.dataset.car; store.set('car', S.car); if (S.tab === 'settings') S.tab = 'fuel'; }
   else S.tab = b.dataset.tab;
-  S.edit = false; S.manage = false; S.editing = null; S.shown = 5;
+  S.edit = false; S.manage = false; S.editing = null; S.shown = 5; S.segs = 10;
   render(); scrollTo(0, 0);
 });
 
