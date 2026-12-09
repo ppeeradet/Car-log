@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '9';
+const VERSION = '10';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -430,7 +430,7 @@ function viewSum() {
   ${periodCard('รายปี', 'ปี', years.map(y => ({ ...y, key: y.y, label: y.y })), `บาท/กม. คิดเฉพาะน้ำมันและค่าซ่อม (ไม่รวมประกันและภาษี ${nf(s.annual)} บาท/ปี)`)}
   <div class="card"><h2>กำหนดที่ต้องดูแล</h2>${al.length ? list(al) : '<div class="alert ok">ยังไม่มีรายการใกล้ครบ</div>'}</div>
   ${policyCard(v)}`;
-  if ($('#moreSeg')) $('#moreSeg').onclick = () => { const y = scrollY; S.segs += 30; viewSum(); scrollTo(0, y); };
+  if ($('#moreSeg')) $('#moreSeg').onclick = () => { const y = scrollY; S.segs += 10; viewSum(); scrollTo(0, y); };
 }
 
 function viewSettings() {
