@@ -37,7 +37,7 @@ const Calc = (() => {
   const avg = s => s.length ? sum(s, x => x.km) / sum(s, x => x.l) : null;
   const annual = (policies, key) => sum(policies.filter(p => p.car === key), p => p.thb);
 
-  function summary(v, policies, today, compareStart) {
+  function summary(v, policies, today) {
     const f = rows(v), m = v.maint;
     if (!f.length) return null;
     const lastDate = f.reduce((a, r) => r.d > a ? r.d : a, '');
@@ -56,8 +56,8 @@ const Calc = (() => {
     const last12 = { km: km12, kml: t12.kml, fuel: t12.perKm, maint: maint12 / km12, fixed: yr / km12 };
     last12.total = last12.fuel + last12.maint + last12.fixed;
 
-    const first = [...f.map(r => r.d), ...m.filter(x => x.d).map(x => x.d)].sort()[0];
-    const start = compareStart > first ? compareStart : first;
+    // เริ่มเทียบจากวันแรกที่มีบันทึกของรถคันนั้น
+    const start = [...f.map(r => r.d), ...m.filter(x => x.d).map(x => x.d)].sort()[0];
     const since = f.filter(r => r.d >= start);
     const odos = [...since.map(r => r.odo), ...m.filter(x => x.d >= start && x.odo).map(x => x.odo)];
     const dist = Math.max(...f.map(r => r.odo), ...m.map(x => x.odo || 0)) - Math.min(...odos);

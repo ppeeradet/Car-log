@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '7';
+const VERSION = '8';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -408,7 +408,7 @@ const periodCard = (title, head, rows, foot) => `<div class="card"><h2>${title}<
   ${rows.some(r => r.odd) ? '<div class="hint">⚠ ค่าผิดปกติ ข้อมูลช่วงนั้นน่าจะไม่ครบ</div>' : ''}${foot ? `<div class="hint">${foot}</div>` : ''}</div>`;
 
 function viewSum() {
-  const v = car(), s = Calc.summary(v, S.data.policies, today(), S.data.compareStart);
+  const v = car(), s = Calc.summary(v, S.data.policies, today());
   if (!s) { $('#view').innerHTML = '<div class="card">ยังไม่มีข้อมูลเติมน้ำมันของรถคันนี้</div>'; return; }
   const al = alerts(v);
   const cost = [['น้ำมัน', 'fuel'], ['ซ่อมบำรุง', 'maint'], ['ประกันและภาษี', 'fixed'], ['รวม', 'total']];
