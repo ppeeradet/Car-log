@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '12';
+const VERSION = '13';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -209,6 +209,14 @@ function viewFuel() {
     if (last && date >= last.d && odo <= last.odo) w.push(`เลขไมล์ไม่มากกว่าครั้งก่อน (${nf(last.odo)})`);
     if (last && odo - last.odo > 1500) w.push(`ระยะ ${nf(odo - last.odo)} กม. ยาวผิดปกติ ลืมจดครั้งก่อนหรือไม่`);
     if (price() < 15 || price() > 80) w.push(`ราคา ${nf(price(), 2)} บาท/ลิตร ผิดปกติ`);
+    else {
+      // เทียบกับราคาครั้งก่อนของชนิดเดียวกัน ต่างเกิน 5% ให้ยืนยัน (ไม่เคยเติมชนิดนี้ = ไม่เทียบ)
+      const same = [...v.fuel].reverse().find(r => r.type === type() && r.l > 0);
+      if (same) {
+        const ref = same.thb / same.l, diff = (price() - ref) / ref;
+        if (Math.abs(diff) > 0.05) w.push(`ราคา ${nf(price(), 2)} ต่างจากครั้งก่อนของ ${type()} (${nf(ref, 2)}) ${diff > 0 ? 'เพิ่ม' : 'ลด'} ${nf(Math.abs(diff) * 100, 1)}%`);
+      }
+    }
     const sig = [odo, l, thb, date].join();
     if (w.length && armed !== sig) { armed = sig; $('#warn').textContent = w.join(' · '); $('#warn').hidden = false; $('#f .primary').textContent = 'ถูกต้องแล้ว บันทึกเลย'; return; }
     submit($('#f'), 'addFuel', { car: v.key, date, odo, liters: l, thb, fuelType: type(), full: $('#full').checked, missed: $('#missed').checked, note: $('#note').value }, res => {
