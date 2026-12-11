@@ -28,6 +28,13 @@ const Calc = (() => {
     out.forEach(s => { s.odd = s.kml > med * 1.35 || s.kml < med * 0.65; });
     return out;
   }
+  // เกณฑ์เตือนเลขไมล์ห่างจากครั้งก่อนเกิน: ไกลสุดที่เคยวิ่งต่อครั้งของรถคันนั้น +10% ปัดขึ้นเป็นหลัก 50 ขั้นต่ำ 700
+  // (ไม่นับช่วงที่ติ๊กลืมจด และช่วงเกิน 1,500 กม. ที่น่าจะข้อมูลผิด; มีข้อมูลน้อยกว่า 5 ช่วงใช้ 700)
+  function odoLimit(v) {
+    const d = rows(v).filter(r => !r.missed && r.dist > 0 && r.dist <= 1500).map(r => r.dist);
+    if (d.length < 5) return 700;
+    return Math.max(700, Math.ceil(Math.max(...d) * 1.1 / 50) * 50);
+  }
   function byType(v) {
     const g = {};
     segments(v).filter(s => !s.odd && s.type).forEach(s => (g[s.type] = g[s.type] || []).push(s));
@@ -116,6 +123,6 @@ const Calc = (() => {
       return { ...base, status, remKm, dueDate, remDays };
     });
   }
-  return { summary, due, segments, byType, tags, addMonths, days };
+  return { summary, due, segments, byType, odoLimit, tags, addMonths, days };
 })();
 if (typeof module !== 'undefined') module.exports = Calc;

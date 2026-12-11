@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '15';
+const VERSION = '16';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -208,7 +208,8 @@ function viewFuel() {
     if (!type()) return toast('พิมพ์ชนิดน้ำมัน');
     const w = [];
     if (last && date >= last.d && odo <= last.odo) w.push(`เลขไมล์ ${nf(odo)} น้อยกว่าหรือเท่ากับครั้งก่อน (${nf(last.odo)})`);
-    if (last && odo - last.odo > 1000) w.push(`ระยะ ${nf(odo - last.odo)} กม. มากกว่า 1,000 กม. ลืมจดครั้งก่อนหรือไม่`);
+    const lim = Calc.odoLimit(v);
+    if (last && odo - last.odo > lim) w.push(`ระยะ ${nf(odo - last.odo)} กม. มากกว่า ${nf(lim)} กม. (ไกลสุดที่เคยวิ่งต่อถัง) ลืมจดครั้งก่อนหรือไม่`);
     if (price() < 15 || price() > 80) w.push(`ราคา ${nf(price(), 2)} บาท/ลิตร ผิดปกติ`);
     else {
       // เทียบกับราคาครั้งก่อนของชนิดเดียวกัน ต่างเกิน 5% ให้ยืนยัน (ไม่เคยเติมชนิดนี้ = ไม่เทียบ)
