@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '11';
+const VERSION = '12';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -152,15 +152,15 @@ const list = items => `<ul>${items.map(x => `<li><span>${esc(x.name)}</span><spa
 function viewFuel() {
   const v = car(), last = v.fuel[v.fuel.length - 1], al = alerts(v), byPrice = S.mode === 'price';
   const base = FUELS[v.engine] || FUELS['เบนซิน'];
-  const types = uniq([v.fuelType, ...base, ...v.fuel.map(r => r.type).filter(t => t !== 'เบนซิน' && t !== 'ดีเซล')]);
+  const lastPrice = [...v.fuel].reverse().find(r => r.l > 0), defType = last && last.type || v.fuelType;
+  const types = uniq([defType, v.fuelType, ...base, ...v.fuel.map(r => r.type).filter(t => t !== 'เบนซิน' && t !== 'ดีเซล')]);
   $('#view').innerHTML = `<form class="card" id="f" novalidate>
   <label for="odo">เลขไมล์</label><input class="big" id="odo" inputmode="numeric" placeholder="${last ? 'ครั้งก่อน ' + nf(last.odo) : ''}">
   <div class="seg" id="mode"><button type="button" data-mode="price" aria-pressed="${byPrice}">กรอกราคา/ลิตร</button><button type="button" data-mode="litres" aria-pressed="${!byPrice}">กรอกจำนวนลิตร</button></div>
-  <div class="row"><div><label for="x">${byPrice ? 'ราคาต่อลิตร' : 'จำนวนลิตร'}</label><input class="big" id="x" inputmode="decimal"></div><div><label for="thb">ยอดเงิน (บาท)</label><input class="big" id="thb" inputmode="decimal"></div></div>
-  <button type="button" class="link" id="same" hidden></button>
+  <div class="row"><div><label for="x">${byPrice ? 'ราคาต่อลิตร' : 'จำนวนลิตร'}</label><input class="big" id="x" inputmode="decimal"${byPrice && lastPrice ? ` value="${(lastPrice.thb / lastPrice.l).toFixed(2)}"` : ''}></div><div><label for="thb">ยอดเงิน (บาท)</label><input class="big" id="thb" inputmode="decimal"></div></div>
   <div class="result"><span>${byPrice ? 'จำนวนลิตร (คำนวณ)' : 'ราคาต่อลิตร (คำนวณ)'}</span><b id="calc">–</b></div>
   <div class="hint" id="hint"></div>
-  <label for="type">ชนิดน้ำมัน</label><select id="type">${options([...types, OTHER], v.fuelType)}</select>
+  <label for="type">ชนิดน้ำมัน</label><select id="type">${options([...types, OTHER], defType)}</select>
   <input id="typeOther" hidden placeholder="พิมพ์ชนิดน้ำมัน" maxlength="40" style="margin-top:6px">
   <label class="check"><input type="checkbox" id="full" checked> เติมเต็มถัง</label>
   <details><summary>วันที่ / ลืมจด / หมายเหตุ</summary>
@@ -178,13 +178,9 @@ function viewFuel() {
   const type = () => $('#type').value === OTHER ? $('#typeOther').value.trim() : $('#type').value;
   const litres = () => byPrice ? Math.round(val('thb') / val('x') * 1000) / 1000 : val('x');
   const price = () => byPrice ? val('x') : val('thb') / val('x');
-  const prev = () => [...v.fuel].reverse().find(r => r.type === type() && r.l > 0);
   let armed = '';
   const update = () => {
     $('#typeOther').hidden = $('#type').value !== OTHER;
-    const p = byPrice && prev();
-    $('#same').hidden = !p;
-    if (p) $('#same').textContent = `ใช้ราคาครั้งก่อน ${nf(p.thb / p.l, 2)}`;
     const odo = val('odo'), l = litres(), ok = val('x') > 0 && val('thb') > 0, parts = [];
     $('#calc').textContent = ok ? (byPrice ? nf(l, 2) + ' ลิตร' : nf(price(), 2) + ' บาท') : '–';
     if (last && odo > last.odo) {
@@ -197,7 +193,6 @@ function viewFuel() {
   update();
   $('#f').oninput = update;
   $('#type').onchange = update;
-  $('#same').onclick = () => { const p = prev(); $('#x').value = (p.thb / p.l).toFixed(2); update(); };
   $('#mode').onclick = e => {
     const m = e.target.dataset.mode; if (!m || m === S.mode) return;
     const keep = ['odo', 'thb', 'note', 'date'].map(id => [id, $('#' + id).value]);
