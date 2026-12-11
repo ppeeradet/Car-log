@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '13';
+const VERSION = '14';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -168,7 +168,7 @@ function viewFuel() {
     <label class="check"><input type="checkbox" id="missed"> ลืมจดการเติมครั้งก่อน</label>
     <label for="note">หมายเหตุ</label><input id="note"></details>
   <div class="alert soon" id="warn" hidden></div>
-  <button class="primary">บันทึก</button></form>
+  <button class="primary">บันทึก</button><button type="button" id="fix" hidden style="width:100%;margin-top:8px">แก้ไข</button></form>
   ${al.length ? `<div class="card"><h2>ใกล้ครบ / เลยกำหนด</h2>${list(al)}</div>` : ''}
   ${last ? `<div class="card"><h2>ล่าสุด</h2><div class="hint">แตะรายการเพื่อแก้ไขหรือลบ</div><ul id="fuelList">${v.fuel.slice(-S.shown).reverse().map((r, i) => `<li class="tap" tabindex="0" role="button" data-i="${v.fuel.length - 1 - i}"><span>${th(r.d)}<br><small>${nf(r.odo)} กม. · ${esc(r.type)}</small></span><span>${nf(r.thb)} บาท<br><small>${nf(r.l, 2)} ลิตร · ${nf(r.thb / r.l, 2)}/ลิตร${r.full === false ? ' · ไม่เต็มถัง' : ''}</small></span></li>`).join('')}</ul>${v.fuel.length > S.shown ? '<button type="button" class="link" id="more">ดูรายการเก่ากว่านี้</button>' : ''}</div>` : ''}`;
   const open = e => { const li = e.target.closest('li.tap'); if (!li) return; S.editing = { type: 'fuel', old: v.fuel[li.dataset.i] }; render(); scrollTo(0, 0); };
@@ -188,11 +188,12 @@ function viewFuel() {
       if (ok && $('#full').checked && !$('#missed').checked && last.full !== false) parts.push(`${nf((odo - last.odo) / l, 2)} กม./ลิตร`);
     }
     $('#hint').textContent = parts.join(' · ');
-    armed = ''; $('#warn').hidden = true; $('#f .primary').textContent = 'บันทึก';
+    armed = ''; $('#warn').hidden = true; $('#fix').hidden = true; $('#f .primary').textContent = 'บันทึก';
   };
   update();
   $('#f').oninput = update;
   $('#type').onchange = update;
+  $('#fix').onclick = () => { const id = $('#fix').dataset.go || 'x'; update(); $('#' + id).focus(); $('#' + id).select(); };
   $('#mode').onclick = e => {
     const m = e.target.dataset.mode; if (!m || m === S.mode) return;
     const keep = ['odo', 'thb', 'note', 'date'].map(id => [id, $('#' + id).value]);
@@ -218,7 +219,7 @@ function viewFuel() {
       }
     }
     const sig = [odo, l, thb, date].join();
-    if (w.length && armed !== sig) { armed = sig; $('#warn').textContent = w.join(' · '); $('#warn').hidden = false; $('#f .primary').textContent = 'ถูกต้องแล้ว บันทึกเลย'; return; }
+    if (w.length && armed !== sig) { armed = sig; $('#warn').textContent = w.join(' · '); $('#warn').hidden = false; $('#fix').hidden = false; $('#fix').dataset.go = /^(เลขไมล์|ระยะ)/.test(w[0]) ? 'odo' : 'x'; $('#f .primary').textContent = 'ถูกต้องแล้ว บันทึกเลย'; return; }
     submit($('#f'), 'addFuel', { car: v.key, date, odo, liters: l, thb, fuelType: type(), full: $('#full').checked, missed: $('#missed').checked, note: $('#note').value }, res => {
       render();
       const seg = Calc.segments(car()).pop();
