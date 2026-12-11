@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '14';
+const VERSION = '15';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -167,7 +167,7 @@ function viewFuel() {
     <label for="date">วันที่</label><input type="date" id="date" value="${today()}" max="${today()}">
     <label class="check"><input type="checkbox" id="missed"> ลืมจดการเติมครั้งก่อน</label>
     <label for="note">หมายเหตุ</label><input id="note"></details>
-  <div class="alert soon" id="warn" hidden></div>
+  <div class="alert over" id="warn" role="alert" hidden></div>
   <button class="primary">บันทึก</button><button type="button" id="fix" hidden style="width:100%;margin-top:8px">แก้ไข</button></form>
   ${al.length ? `<div class="card"><h2>ใกล้ครบ / เลยกำหนด</h2>${list(al)}</div>` : ''}
   ${last ? `<div class="card"><h2>ล่าสุด</h2><div class="hint">แตะรายการเพื่อแก้ไขหรือลบ</div><ul id="fuelList">${v.fuel.slice(-S.shown).reverse().map((r, i) => `<li class="tap" tabindex="0" role="button" data-i="${v.fuel.length - 1 - i}"><span>${th(r.d)}<br><small>${nf(r.odo)} กม. · ${esc(r.type)}</small></span><span>${nf(r.thb)} บาท<br><small>${nf(r.l, 2)} ลิตร · ${nf(r.thb / r.l, 2)}/ลิตร${r.full === false ? ' · ไม่เต็มถัง' : ''}</small></span></li>`).join('')}</ul>${v.fuel.length > S.shown ? '<button type="button" class="link" id="more">ดูรายการเก่ากว่านี้</button>' : ''}</div>` : ''}`;
@@ -207,8 +207,8 @@ function viewFuel() {
     if (!(odo > 0 && val('x') > 0 && thb > 0 && date)) return toast(`ใส่เลขไมล์ ${byPrice ? 'ราคาต่อลิตร' : 'จำนวนลิตร'} และยอดเงินให้ครบ`);
     if (!type()) return toast('พิมพ์ชนิดน้ำมัน');
     const w = [];
-    if (last && date >= last.d && odo <= last.odo) w.push(`เลขไมล์ไม่มากกว่าครั้งก่อน (${nf(last.odo)})`);
-    if (last && odo - last.odo > 1500) w.push(`ระยะ ${nf(odo - last.odo)} กม. ยาวผิดปกติ ลืมจดครั้งก่อนหรือไม่`);
+    if (last && date >= last.d && odo <= last.odo) w.push(`เลขไมล์ ${nf(odo)} น้อยกว่าหรือเท่ากับครั้งก่อน (${nf(last.odo)})`);
+    if (last && odo - last.odo > 1000) w.push(`ระยะ ${nf(odo - last.odo)} กม. มากกว่า 1,000 กม. ลืมจดครั้งก่อนหรือไม่`);
     if (price() < 15 || price() > 80) w.push(`ราคา ${nf(price(), 2)} บาท/ลิตร ผิดปกติ`);
     else {
       // เทียบกับราคาครั้งก่อนของชนิดเดียวกัน ต่างเกิน 5% ให้ยืนยัน (ไม่เคยเติมชนิดนี้ = ไม่เทียบ)
