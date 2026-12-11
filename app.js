@@ -8,7 +8,7 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('carlog.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('carlog.' + k, JSON.stringify(v)); } catch {} }
 };
-const VERSION = '16';
+const VERSION = '17';
 const THEMES = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
 const theme = () => store.get('theme') || 'light';
 document.documentElement.dataset.theme = theme();
@@ -420,14 +420,15 @@ function viewSum() {
   const years = s.years;
   const spend12 = s.months.reduce((a, m) => a + m.thb + m.maint, 0);
   const grade = k => !k || !s.last12.kml ? '' : k < s.last12.kml * 0.9 ? 'bad' : k < s.last12.kml * 0.97 ? 'low' : 'good';
+  const gradeCost = c => !c || !s.last12.fuel ? '' : c > s.last12.fuel * 1.1 ? 'bad' : c > s.last12.fuel * 1.03 ? 'low' : 'good';
   const allSegs = Calc.segments(v), segs = allSegs.slice(-S.segs).reverse(), types = Calc.byType(v);
   $('#view').innerHTML = `<div class="card"><h2>อัตราสิ้นเปลือง (กม./ลิตร)</h2>
   <div class="stats"><div><b>${nf(s.last?.kml, 2)}</b><small>ครั้งล่าสุด</small></div><div><b>${nf(s.roll5, 2)}</b><small>เฉลี่ย 5 ครั้ง</small></div><div><b>${nf(s.last12.kml, 2)}</b><small>12 เดือน</small></div></div>
   ${s.warn ? '<div class="alert over">กินน้ำมันมากกว่าปกติเกิน 10% ควรตรวจลมยาง ไส้กรอง และหัวเทียน</div>' : ''}
   <div class="scroll"><table style="margin-top:10px"><tr><th>วันที่</th><th>กม.</th><th>ลิตร</th><th>บาท/กม.</th><th>กม./ลิตร</th></tr>
-  ${segs.map(x => `<tr><td>${th(x.d)}<br><small>${esc(x.type || '-')}</small></td><td>${nf(x.km)}</td><td>${nf(x.l, 2)}</td><td>${nf(x.thb / x.km, 2)}</td><td class="${x.odd ? '' : grade(x.kml)}">${nf(x.kml, 2)}${x.odd ? ' ⚠' : ''}</td></tr>`).join('')}</table></div>
+  ${segs.map(x => `<tr><td>${th(x.d)}<br><small>${esc(x.type || '-')}</small></td><td>${nf(x.km)}</td><td>${nf(x.l, 2)}</td><td class="${x.odd ? '' : gradeCost(x.thb / x.km)}">${nf(x.thb / x.km, 2)}</td><td class="${x.odd ? '' : grade(x.kml)}">${nf(x.kml, 2)}${x.odd ? ' ⚠' : ''}</td></tr>`).join('')}</table></div>
   ${allSegs.length > S.segs ? '<button type="button" class="link" id="moreSeg">ดูเก่ากว่านี้</button>' : ''}
-  <div class="hint"><b style="color:var(--good)">เขียว = ปกติ</b> · <b style="color:var(--warn)">เหลือง = ต่ำกว่าเฉลี่ย 12 เดือนเกิน 3%</b> · <b style="color:var(--bad)">แดง = เกิน 10%</b><br>ชนิดน้ำมัน = ที่เติมตอนต้นช่วง คือน้ำมันที่ใช้วิ่งระยะนั้น</div></div>
+  <div class="hint"><b style="color:var(--good)">เขียว = ปกติ</b> · <b style="color:var(--warn)">เหลือง = แย่กว่าเฉลี่ย 12 เดือนเกิน 3%</b> · <b style="color:var(--bad)">แดง = เกิน 10%</b><br>ใช้เกณฑ์เดียวกันทั้งสองคอลัมน์: กม./ลิตร แย่ = ต่ำกว่าเฉลี่ย, บาท/กม. แย่ = สูงกว่าเฉลี่ย<br>ชนิดน้ำมัน = ที่เติมตอนต้นช่วง คือน้ำมันที่ใช้วิ่งระยะนั้น</div></div>
   ${types.length > 1 ? `<div class="card"><h2>แยกตามชนิดน้ำมัน</h2><table><tr><th>ชนิด</th><th>ครั้ง</th><th>กม./ลิตร</th><th>บาท/กม.</th></tr>${types.map(t => `<tr><td class="wrap">${esc(t.type)}</td><td>${t.n}</td><td>${nf(t.kml, 2)}</td><td>${nf(t.perKm, 2)}</td></tr>`).join('')}</table><div class="hint">คนละช่วงเวลาและราคา ใช้เทียบคร่าวๆ เท่านั้น</div></div>` : ''}
   <div class="card"><h2>ค่าใช้รถต่อ กม. (บาท)</h2><table><tr><th></th><th>12 เดือน</th><th>ตั้งแต่ ${s.all.start.slice(0, 4)}</th></tr>
   ${cost.map(([n, k]) => `<tr><td>${k === 'total' ? '<b>รวม</b>' : n}</td><td>${nf(s.last12[k], 2)}</td><td>${nf(s.all[k], 2)}</td></tr>`).join('')}</table></div>
